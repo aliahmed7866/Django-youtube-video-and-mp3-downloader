@@ -7,6 +7,7 @@ CONFIG_DIR="${MEDIAHUB_CONFIG_DIR:-$HOME/.config/mediahub}"
 STATE_DIR="${MEDIAHUB_STATE_DIR:-$HOME/.local/state/mediahub}"
 SERVICE_DIR="$PREFIX/var/service/mediahub"
 cd "$APP_DIR"
+command -v flock >/dev/null 2>&1 || pkg install -y util-linux
 if [ "${MEDIAHUB_FROM_DEPLOY:-0}" != 1 ]; then
   pkg install -y python ffmpeg nodejs clang make termux-services
 fi
@@ -48,10 +49,17 @@ wait_for_supervisor() {
   return 1
 }
 wait_for_supervisor mediahub
+# Serialize activation with Admin Hub so an update cannot undo Stop.
+exec 8>"$SERVICE_DIR/.power.lock"
+flock -w 30 8
+if [ -e "$SERVICE_DIR/down" ]; then
+  echo "Updated service files. The service is switched off."
+  exit 0
+fi
 sv-enable mediahub
 sv -w 15 restart "$SVDIR/mediahub"
 for attempt in {1..15}; do
-  if .venv/bin/python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$MEDIAHUB_PORT/health', timeout=2)" 2>/dev/null; then
+  if .venv/bin/python -c 'import json, sys, urllib.request as u; sys.exit(json.load(u.urlopen(sys.argv[1], timeout=3)).get("service") != "mediahub")' "http://127.0.0.1:$MEDIAHUB_PORT/health" 2>/dev/null; then
     printf 'Media Hub ready: http://127.0.0.1:%s\n' "$MEDIAHUB_PORT"
     if [ "${MEDIAHUB_FROM_DEPLOY:-0}" != 1 ]; then
       DEPLOY_DIR="$PREFIX/var/service/mediahub-deploy"
