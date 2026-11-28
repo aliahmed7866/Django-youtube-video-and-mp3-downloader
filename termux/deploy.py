@@ -9,7 +9,7 @@ STATE = Path(os.environ.get('MEDIAHUB_STATE_DIR', '~/.local/state/mediahub')).ex
 
 
 def git(*args):
-    return subprocess.check_output(['git', *args], cwd=ROOT, text=True, timeout=90).strip()
+    return subprocess.check_output(['git', '-c', 'core.fileMode=false', *args], cwd=ROOT, text=True, timeout=90).strip()
 
 
 def deploy():

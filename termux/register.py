@@ -15,7 +15,7 @@ def register(registry, example, port=8083):
         payload = json.loads(source.read_text())
         if not isinstance(payload, dict) or not isinstance(payload.get('apps'), list):
             raise ValueError('Admin registry must contain an apps list; no changes made.')
-        if any(x.get('port') == port and x.get('id') != 'mediahub' for x in payload['apps']):
+        if any(str(x.get('port')) == str(port) and x.get('id') != 'mediahub' for x in payload['apps']):
             raise ValueError(f'Port {port} already belongs to another app. Set MEDIAHUB_PORT.')
         root = Path(__file__).resolve().parents[1]
         existing = next((x for x in payload['apps'] if x.get('id') == 'mediahub'), {})
@@ -26,7 +26,6 @@ def register(registry, example, port=8083):
                 'install_command':['bash', str(root / 'termux/install-service.sh')],
                 'port':port,'health_url':f'http://127.0.0.1:{port}/health','open_url':f'http://127.0.0.1:{port}'}
         payload['apps'] = [x for x in payload['apps'] if x.get('id') != 'mediahub'] + [item]
-        registry.parent.mkdir(parents=True, exist_ok=True)
         if registry.exists():
             backup = registry.with_name(registry.name + '.before-mediahub')
             if not backup.exists():
