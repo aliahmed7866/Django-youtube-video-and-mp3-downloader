@@ -13,7 +13,7 @@
 <body><div class="shell">
 <header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">← Admin hub</a></div></header>
 <main>
-  <p><a class="back" href="/editor">✂ Video editor · combine, trim & change speed</a></p>
+  <nav class="collection-nav" aria-label="Media tools"><a href="#new-title">Add download</a><a href="#collection-title">Collection</a><a href="/editor">Video editor ↗</a></nav>
   <div class="intro"><p class="eyebrow">YOUR PERSONAL MEDIA SPACE</p><h1>Good finds.<br><em>Keep them close.</em></h1><p class="subtitle">Videos worth keeping. Audio for the journey.<br>One collection, always on your device.</p><div class="platforms" aria-label="Supported platforms"><span>YouTube</span><span>TikTok</span><span>Instagram</span><span>X/Twitter</span></div></div>
   <section class="composer" aria-labelledby="new-title">
     <div class="section-label"><span class="step">01</span><h2 id="new-title">Add to your collection</h2></div>
@@ -36,7 +36,7 @@
     <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
     <p id="connection" role="status"></p><div id="jobs" aria-busy="true"></div>
     <button id="load-more" class="secondary" type="button" hidden>Show more history</button>
-    <div id="empty" hidden><div class="empty-icon">↘</div><h3>A little space for your favourites.</h3><p>Paste a video link above to save your first video or track.</p></div>
+    <div id="empty" hidden><div class="empty-icon">↘</div><h3>A little space for your favourites.</h3><p>Paste a video link above to save your first video or track.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
   </section>
   <details class="help"><summary>Sharing from your phone</summary><p>After installing the sharing bridge in Termux, choose <strong>Share → Termux</strong> in YouTube, TikTok, Instagram or X/Twitter. Media Hub opens with the link ready for you to review.</p><p>You can also install Media Hub from your browser menu. On supported browsers, the installed app can appear directly in the Share menu. If it does not, use Share → Termux or Copy link.</p><p>Termux and the Media Hub service need to be running. Private posts, Stories and login-required videos may not be available.</p></details>
 </main>

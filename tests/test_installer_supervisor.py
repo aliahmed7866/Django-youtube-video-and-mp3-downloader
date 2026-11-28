@@ -1,11 +1,13 @@
 """Exercise the real shell installer with delayed fake Termux supervision."""
 import os
+import pytest
 from pathlib import Path
 import shutil
 import subprocess
 
 
-def test_installer_waits_for_both_new_services(tmp_path):
+@pytest.mark.parametrize("paused", [False, True])
+def test_installer_preserves_service_policy(tmp_path, paused):
     root = tmp_path / 'app'; (root/'termux').mkdir(parents=True)
     script = Path(__file__).parents[1]/'termux/install-service.sh'
     shutil.copy(script, root/'termux/install-service.sh')
@@ -33,7 +35,17 @@ def test_installer_waits_for_both_new_services(tmp_path):
   done
 ) >/dev/null 2>&1 &
 ''')
+    if paused:
+        paused_dir = prefix / 'var/service/mediahub'
+        paused_dir.mkdir(parents=True)
+        (paused_dir / 'down').touch()
+        executable(binary/'sv', 'echo unexpected-runtime-command >&2; exit 1')
+        executable(binary/'sv-enable', 'echo unexpected-enable >&2; exit 1')
     result = subprocess.run(['bash',str(root/'termux/install-service.sh')], env={**os.environ, 'PREFIX':str(prefix), 'HOME':str(home), 'PATH':str(binary)+':'+os.environ['PATH']}, capture_output=True, text=True, timeout=15)
     assert result.returncode == 0, result.stderr
+    if paused:
+        assert (paused_dir / 'down').exists()
+        assert 'set to Off' in result.stdout
+        return
     for service in ('mediahub','mediahub-deploy'):
         assert prefix.joinpath('var/service',service,'run').exists()
