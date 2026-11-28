@@ -30,12 +30,13 @@ export MEDIAHUB_PORT
 {
   printf '#!%s/bin/bash\nexec 2>&1\n' "$PREFIX"
   printf 'cd %q\n. %q\nexec %q run.py\n' "$APP_DIR" "$CONFIG_DIR/env" "$APP_DIR/.venv/bin/python"
-} > "$SERVICE_DIR/run"
+} > "$SERVICE_DIR/run.new"
 {
   printf '#!%s/bin/sh\n' "$PREFIX"
   printf 'exec svlogd -tt "%s"\n' "$STATE_DIR"
 } > "$SERVICE_DIR/log/run"
-chmod +x "$SERVICE_DIR/run" "$SERVICE_DIR/log/run"
+chmod +x "$SERVICE_DIR/run.new" "$SERVICE_DIR/log/run"
+mv "$SERVICE_DIR/run.new" "$SERVICE_DIR/run"
 export SVDIR="$PREFIX/var/service"
 # Start Termux's supervisor now; its profile hook also starts it in new sessions.
 [ ! -f "$PREFIX/etc/profile.d/start-services.sh" ] || . "$PREFIX/etc/profile.d/start-services.sh"
@@ -49,15 +50,20 @@ wait_for_supervisor() {
   return 1
 }
 wait_for_supervisor mediahub
-# Serialize activation with Admin Hub so an update cannot undo Stop.
-exec 8>"$SERVICE_DIR/.power.lock"
-flock -w 30 8
+# Serialize the final state change with Admin Hub. Dependencies can install while stopped.
+command -v flock >/dev/null || pkg install -y util-linux
+exec 8>"$SERVICE_DIR/.control.lock"
+flock -w 20 8 || { echo 'Service control is busy. Retry the update.' >&2; exit 1; }
+# Migrate a Stop issued by an older hub (runsv's wanted-state byte is "d").
+if [ -r "$SERVICE_DIR/supervise/status" ] && [ "$(dd if="$SERVICE_DIR/supervise/status" bs=1 skip=17 count=1 2>/dev/null)" = d ]; then
+  touch "$SERVICE_DIR/down"
+fi
 if [ -e "$SERVICE_DIR/down" ]; then
-  echo "Updated service files. The service is switched off."
+  echo 'Updated service files. The app is set to Off.'
   exit 0
 fi
-sv-enable mediahub
 sv -w 15 restart "$SVDIR/mediahub"
+flock -u 8
 for attempt in {1..15}; do
   if .venv/bin/python -c 'import json, sys, urllib.request as u; sys.exit(json.load(u.urlopen(sys.argv[1], timeout=3)).get("service") != "mediahub")' "http://127.0.0.1:$MEDIAHUB_PORT/health" 2>/dev/null; then
     printf 'Media Hub ready: http://127.0.0.1:%s\n' "$MEDIAHUB_PORT"

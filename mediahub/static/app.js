@@ -88,6 +88,7 @@ function render() {
   const focusKey = document.activeElement?.dataset.focusKey;
   $('#jobs').replaceChildren();
   $('#empty').hidden = visible.length > 0;
+  $('#clear-filters').hidden = !(filter !== 'all' || search || platform !== 'all');
   $('#empty h3').textContent = jobs.length ? 'No downloads match this view.' : 'A little space for your favourites.';
   $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Paste a video link above to save your first video or track.';
   for (const job of visible) {
@@ -182,6 +183,12 @@ for (const button of document.querySelectorAll('[data-filter]')) button.onclick 
   filter = button.dataset.filter;
   for (const other of document.querySelectorAll('[data-filter]')) other.setAttribute('aria-pressed', String(other === button));
   render();
+};
+$('#clear-filters').onclick = () => {
+  $('#source-filter').value = 'all';
+  $('#search').value = '';
+  document.querySelector('[data-filter="all"]').click();
+  $('#search').focus();
 };
 $('#search').addEventListener('input', render);
 $('#source-filter').addEventListener('change', render);
