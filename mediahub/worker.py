@@ -10,6 +10,7 @@ import time
 from urllib.parse import urlsplit
 
 from .links import social_host
+from .diagnostics import STAGES, append_event
 
 
 def command(job, directory, fallback=None):
@@ -65,12 +66,20 @@ def social_source_missing(message):
 
 def friendly_error(message):
     lower = message.lower()
+    if 'no downloader output for' in lower:
+        return message.splitlines()[-1][:700]
+    if 'browser command timed out' in lower:
+        return 'The browser stopped responding. Open Diagnostics and run Check browser setup, then save the log.'
+    if 'only supports chrome version' in lower or 'version mismatch' in lower:
+        return 'Chromium and ChromeDriver versions do not match. Run pkg upgrade in Termux, then Check browser setup in Diagnostics.'
+    if 'verification or captcha' in lower:
+        return 'This site is showing a browser verification page. Open Diagnostics and save the log to identify where it stopped.'
     if 'browser playback needs chromium' in lower:
         return 'Enable browser playback in Termux, then retry this player. See Browser playback below.'
     if 'browser found no reusable video' in lower:
-        return 'This player offers no reusable file. For public playback, you can import an Android screen recording.'
+        return 'Browser playback found no reusable video within its search window. Open Diagnostics to see whether the page or player loaded; you can also import an Android screen recording.'
     if 'browser playback could not start' in lower or 'session not created' in lower or 'browser playback timed out' in lower:
-        return 'Browser playback could not finish. Check the Chromium setup under Browser playback, then retry.'
+        return 'Browser playback could not finish. Open Diagnostics, run Check browser setup, and save the log.'
     if 'public internet' in lower:
         return 'This link points to a local or private network. Use a public video page.'
     if 'drm' in lower:
@@ -105,8 +114,9 @@ def friendly_error(message):
 
 
 class Worker:
-    def __init__(self, store):
+    def __init__(self, store, idle_timeout=180):
         self.store = store
+        self.idle_timeout = idle_timeout
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True, name='downloads')
 
@@ -129,10 +139,26 @@ class Worker:
                     self.store.update(job['id'], status='failed', error=friendly_error(str(exc)))
 
     def download(self, job):
-        if not shutil.which('ffmpeg'):
-            raise RuntimeError('FFmpeg is missing. Run pkg install ffmpeg in Termux.')
         directory = self.store.root / 'downloads' / job['id']
         directory.mkdir(parents=True, exist_ok=True)
+        logfile = directory / 'download.log'
+        self.store.update(job['id'], stage='setup', stage_at=time.time())
+        append_event(logfile, 'setup', f'Download started. Mode={job.get("mode", "auto")}; silence limit={self.idle_timeout:g}s; conversion silence limit=1800s; overall limit=7200s.')
+        try:
+            self._download(job, directory)
+        except Exception as exc:
+            latest = self.store.get(job['id'])
+            append_event(logfile, latest['stage'], str(exc), outcome='failed')
+            raise
+        else:
+            latest = self.store.get(job['id'])
+            if latest['status'] == 'complete':
+                self.store.update(job['id'], stage='complete', stage_at=time.time())
+            append_event(logfile, latest['stage'], f'Download ended: {latest["status"]}.')
+
+    def _download(self, job, directory):
+        if not shutil.which('ffmpeg'):
+            raise RuntimeError('FFmpeg is missing. Run pkg install ffmpeg in Termux.')
         if shutil.disk_usage(directory).free < 256 * 1024**2:
             raise RuntimeError('Less than 256 MB free. Free storage before retrying.')
 
@@ -145,36 +171,57 @@ class Worker:
             result = None
             tail = ''
             started = time.monotonic()
+            last_output = started
+            stage = 'browser_start' if fallback == 'browser' or job.get('mode') == 'browser' else 'extract'
+            self.store.update(job['id'], stage=stage, stage_at=time.time())
             process = None
+            def consume(line):
+                nonlocal tail, result, last_output, stage
+                last_output = time.monotonic()
+                tail = (tail + line)[-3000:]
+                next_stage = None
+                try:
+                    if line.startswith('DIAG:'):
+                        data = json.loads(line[5:])
+                        if isinstance(data, dict) and data.get('stage') in STAGES:
+                            next_stage = data['stage']
+                    elif line.startswith('PROGRESS:'):
+                        progress = min(99, max(0, float(line.split(':', 1)[1].strip().strip('%'))))
+                        self.store.update(job['id'], progress=progress)
+                        next_stage = 'download'
+                    elif line.startswith('RECORDING:'):
+                        self.store.update(job['id'], progress=-2)
+                        next_stage = 'record'
+                    elif line.startswith('BROWSING:'):
+                        self.store.update(job['id'], progress=-1)
+                        next_stage = 'browser_start'
+                    elif line.startswith('TITLE:'):
+                        self.store.update(job['id'], title=str(json.loads(line[6:])))
+                    elif line.startswith('RESULT:'):
+                        result = json.loads(line[7:])
+                    elif line.startswith('PROCESSING:') or '[ExtractAudio]' in line or '[Merger]' in line:
+                        next_stage = 'convert'
+                        if self.store.get(job['id'])['status'] not in ('cancelled', 'cancelling'):
+                            self.store.update(job['id'], status='processing')
+                except (ValueError, TypeError):
+                    pass
+                if next_stage and next_stage != stage:
+                    stage = next_stage
+                    self.store.update(job['id'], stage=stage, stage_at=time.time())
             with logfile.open('a') as output, logfile.open() as reader:
                 reader.seek(0, os.SEEK_END)
-                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({fallback or "public"}) ===\n')
+                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({fallback or job.get("mode", "auto")}) ===\n')
                 output.flush()
                 download_command = command(job, directory, fallback) if fallback else command(job, directory)
                 process = subprocess.Popen(download_command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
                 try:
                     while True:
                         for line in reader:
-                            tail = (tail + line)[-3000:]
-                            if line.startswith('PROGRESS:'):
-                                try:
-                                    progress = min(99, max(0, float(line.split(':', 1)[1].strip().strip('%'))))
-                                    self.store.update(job['id'], progress=progress)
-                                except ValueError:
-                                    pass
-                            elif line.startswith('RECORDING:'):
-                                self.store.update(job['id'], progress=-2)
-                            elif line.startswith('BROWSING:'):
-                                self.store.update(job['id'], progress=-1)
-                            elif line.startswith('TITLE:'):
-                                self.store.update(job['id'], title=str(json.loads(line[6:])))
-                            elif line.startswith('RESULT:'):
-                                result = json.loads(line[7:])
-                            elif line.startswith('PROCESSING:') or '[ExtractAudio]' in line or '[Merger]' in line:
-                                if self.store.get(job['id'])['status'] not in ('cancelled', 'cancelling'):
-                                    self.store.update(job['id'], status='processing')
+                            consume(line)
                         cancelled = self.store.get(job['id'])['status'] in ('cancelled', 'cancelling')
-                        if cancelled or self.stop.is_set() or time.monotonic() - started > 7200:
+                        silence_limit = 1800 if stage == 'convert' else self.idle_timeout
+                        silent = process.poll() is None and time.monotonic() - last_output > silence_limit
+                        if cancelled or self.stop.is_set() or time.monotonic() - started > 7200 or silent:
                             if process.poll() is None:
                                 os.killpg(process.pid, signal.SIGTERM)
                                 try:
@@ -185,13 +232,14 @@ class Worker:
                                 process.wait()
                                 self.store.update(job['id'], status='cancelled')
                                 return
+                            if silent:
+                                raise RuntimeError(f'No downloader output for {silence_limit:g} seconds during {STAGES[stage]}. The attempt was stopped. Open Diagnostics and save the log.')
                             raise RuntimeError('Download interrupted or exceeded two hours. Retry when ready.')
                         if process.poll() is not None:
                             remaining = reader.read()
-                            tail = (tail + remaining)[-3000:]
                             for line in remaining.splitlines():
-                                if line.startswith('RESULT:'):
-                                    result = json.loads(line[7:])
+                                consume(line + '\n')
+                            append_event(logfile, stage, f'Downloader exited with code {process.returncode} after {time.monotonic() - started:.1f}s.')
                             break
                         self.stop.wait(.4)
 

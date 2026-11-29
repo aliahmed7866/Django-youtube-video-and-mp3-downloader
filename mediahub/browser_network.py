@@ -7,6 +7,7 @@ import threading
 from contextlib import contextmanager
 
 from .links import public_ip
+from .diagnostics import emit
 
 
 def dial_public(host, port):
@@ -38,6 +39,15 @@ class BrowserProxy(socketserver.ThreadingTCPServer):
         self.lock = threading.Lock()
         self.closed = threading.Event()
         self.slots = threading.BoundedSemaphore(24)
+        self.failures = {}
+        self.connections = 0
+
+    def failure(self, message):
+        with self.lock:
+            count = self.failures.get(message, 0) + 1
+            self.failures[message] = count
+        if count <= 2:
+            emit('network', message)
 
     def debit(self, size):
         with self.lock:
@@ -80,8 +90,11 @@ class Tunnel(socketserver.StreamRequestHandler):
                 return
             port, = struct.unpack('!H', self.read_exact(2))
             if port not in self.server.ports:
+                self.server.failure(f'Browser connection blocked: unsupported destination port {port}.')
                 return
             with dial_public(host, port) as remote:
+                with self.server.lock:
+                    self.server.connections += 1
                 self.wfile.write(b'\x05\x00\x00\x01' + bytes(6))
                 peers = (self.connection, remote)
                 while not self.server.closed.is_set():
@@ -92,8 +105,8 @@ class Tunnel(socketserver.StreamRequestHandler):
                             return
                         self.server.debit(len(data))
                         (remote if peer is self.connection else self.connection).sendall(data)
-        except (OSError, ValueError):
-            pass
+        except (OSError, ValueError) as exc:
+            self.server.failure(f'Browser proxy: {type(exc).__name__}: {exc}')
         finally:
             self.server.slots.release()
 
@@ -109,3 +122,4 @@ def public_proxy(page_port=None):
             server.closed.set()
             server.shutdown()
             thread.join()
+            emit('network', f'Browser network summary: {server.connections} connections; {max(0, 64 * 1024**2 - server.remaining)} bytes; {sum(server.failures.values())} connection errors; budget exhausted={server.remaining < 0}.')

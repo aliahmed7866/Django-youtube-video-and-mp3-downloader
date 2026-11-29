@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -14,6 +15,7 @@ from yt_dlp.globals import plugin_dirs
 from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError, sanitize_filename, smuggle_url
 
 from .links import public_ip, public_page
+from .diagnostics import emit
 
 MAX_BYTES = 2 * 1024**3
 # Local postprocessing accepts media containers, never playlist or concat instructions.
@@ -85,10 +87,14 @@ def check_connect(address):
 
 def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None):
     last_percent = None
+    heartbeat = 0
 
     def progress(event):
-        nonlocal last_percent
+        nonlocal last_percent, heartbeat
         received = event.get('downloaded_bytes') or 0
+        if time.monotonic() - heartbeat >= 10:
+            emit('download', f'Media transfer active; received={received} bytes.')
+            heartbeat = time.monotonic()
         if received > MAX_BYTES:
             raise ValueError('The source exceeds the 2 GB download limit.')
         total = event.get('total_bytes') or event.get('total_bytes_estimate')
@@ -121,6 +127,7 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
     if user_agent:
         opts.setdefault('http_headers', {})['User-Agent'] = user_agent
     with PublicYoutubeDL(opts) as ydl:
+        emit('extract', f'Reading {url}; request timeout=20s; retries=3.')
         ydl.add_info_extractor(PageExtractor())
         info = ydl.extract_info(url, download=False)
         while info and info.get('_type') in ('multi_video', 'playlist'):
@@ -133,6 +140,7 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
         print('TITLE:' + json.dumps(title), flush=True)
         paths = []
         for index, fmt in enumerate(info.get('requested_formats') or [info]):
+            emit('download', f'Downloading media track {index + 1}; transport={fmt.get("protocol", "unknown")}.')
             if fmt.get('protocol') not in ('http', 'https', 'm3u8', 'm3u8_native', 'http_dash_segments'):
                 raise ValueError('Unsupported media transport. Try a direct video link.')
             if fmt.get('has_drm') is True:
@@ -188,6 +196,7 @@ def save_media(paths, kind, quality, output):
 
 def browser_result(url, scratch):
     print('BROWSING:', flush=True)
+    emit('browser_start', 'Starting isolated browser discovery; total browser limit=410s including recording.')
     with subprocess.Popen([sys.executable, '-m', 'mediahub.browser_probe', url, str(scratch)],
                           stdout=subprocess.PIPE, text=True) as process:
         try:
@@ -198,6 +207,8 @@ def browser_result(url, scratch):
                 process.wait(timeout=12)
             except subprocess.TimeoutExpired:
                 process.kill()
+                process.wait()
+            emit('browser_start', 'Browser subprocess exceeded its 410s limit and was stopped.')
             raise
         result = json.loads(output) if output.strip() else {}
         if process.returncode or not result:
@@ -244,6 +255,7 @@ def main(kind, quality, directory, url, mode='extract'):
             print('TITLE:' + json.dumps(title), flush=True)
         fetching = False
         print('PROCESSING:', flush=True)
+        emit('convert', 'Checking media and converting to the selected format.')
         ext = 'mp3' if kind == 'audio' else 'mp4'
         staged = scratch / f'finished.{ext}'
         save_media(paths, kind, quality, staged)
