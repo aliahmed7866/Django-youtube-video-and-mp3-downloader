@@ -1,7 +1,11 @@
 import array
+import base64
+import hashlib
 import json
 import os
+import shlex
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -43,6 +47,18 @@ def player_site(tmp_path_factory):
     if not all(browser_probe.browser_tools()):
         pytest.skip('Matching Chromium and ChromeDriver required for playback integration')
     root = tmp_path_factory.mktemp('players')
+    # Full Chrome requires secure navigation to public origins. Trust only the
+    # short-lived test key in this fixture's browser and HTTPS downloader.
+    key, cert = root / 'test.key', root / 'test.pem'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                    '-subj', '/CN=media.example.org', '-addext', 'subjectAltName=DNS:media.example.org',
+                    '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
+    pubkey = subprocess.check_output(['openssl', 'pkey', '-in', str(key), '-pubout', '-outform', 'DER'])
+    pin = base64.b64encode(hashlib.sha256(pubkey).digest()).decode()
+    binary, _ = browser_probe.browser_tools()
+    wrapper = root / 'google-chrome'
+    wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(binary)} --ignore-certificate-errors-spki-list={pin} "$@"\n')
+    wrapper.chmod(0o700)
     video = root / 'v.webm'
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=128x72:r=8',
                     '-f', 'lavfi', '-i', 'sine=frequency=420', '-t', '1', '-c:v', 'libvpx',
@@ -107,11 +123,16 @@ def player_site(tmp_path_factory):
         def log_message(self, *args):
             pass
     server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(str(cert), str(key))
+    server.socket = tls.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     # Only the public fixture hostname is routed locally in test subprocesses.
     (root / 'sitecustomize.py').write_text("""
-import os,socket,sys
+import os,socket
+import certifi
+certifi.where = lambda: os.environ['MEDIAHUB_FIXTURE_CA']
 from mediahub import browser_network, public_download
 port = int(os.environ['MEDIAHUB_FIXTURE_PORT'])
 orig = socket.getaddrinfo
@@ -126,7 +147,8 @@ dial = browser_network.dial_public
 browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0.1',port)) if host == 'media.example.org' else dial(host,p)
 """)
     try:
-        yield {**os.environ, 'PYTHONPATH': os.pathsep.join([str(root), str(ROOT)]),
+        yield {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
+               'MEDIAHUB_FIXTURE_CA': str(cert), 'PYTHONPATH': os.pathsep.join([str(root), str(ROOT)]),
                'MEDIAHUB_FIXTURE_PORT': str(server.server_port)}, hits
     finally:
         server.shutdown()
@@ -139,7 +161,7 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
     result = subprocess.run([sys.executable, '-c', 'import sys; from mediahub.public_download import main; main(*sys.argv[1:])', 'video', '360',
-                             str(tmp_path), f'http://media.example.org/{mode}'],
+                             str(tmp_path), f'https://media.example.org/{mode}'],
                             env=env, capture_output=True, text=True, timeout=80)
     if mode == 'gated':
         assert result.returncode and 'BROWSING:' not in result.stdout
@@ -151,7 +173,7 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert '/stream' not in hits
         assert not list(tmp_path.glob('*.mp4'))
         return
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 0, (result.stderr, hits)
     saved = next(tmp_path.glob('*.mp4'))
     probe = subprocess.check_output(['ffprobe', '-v', 'error', '-of', 'json', '-show_streams', str(saved)])
     codecs = {stream['codec_name'] for stream in json.loads(probe)['streams']}
