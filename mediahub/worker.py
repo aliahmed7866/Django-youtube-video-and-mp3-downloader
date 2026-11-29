@@ -1,16 +1,22 @@
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
 import sys
 import threading
 import time
-from pathlib import Path
 from urllib.parse import urlsplit
 
+from .links import social_host
 
-def command(job, directory, twitter_api=None, cookies_path=None):
+
+def command(job, directory, twitter_api=None):
+    host = urlsplit(job['url']).hostname or ''
+    if not social_host(host):
+        return [sys.executable, '-m', 'mediahub.public_download', job['kind'], job['quality'],
+                str(directory.resolve()), job['url']]
     args = [sys.executable, '-m', 'yt_dlp', '--ignore-config', '--no-playlist',
             '--use-extractors', 'Youtube,TikTok,vm[.]tiktok,Instagram,twitter',
             '--playlist-items', '1', '--no-live-from-start', '--match-filter', '!is_live', '--js-runtimes', 'node',
@@ -22,13 +28,10 @@ def command(job, directory, twitter_api=None, cookies_path=None):
             '-o', str(directory / '%(title).150B [%(id)s].%(ext)s')]
     if twitter_api:
         args += ['--extractor-args', f'twitter:api={twitter_api}']
-    if cookies_path:
-        args += ['--cookies', str(cookies_path)]
     if job['kind'] == 'audio':
         args += ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', job['quality']+'K']
     else:
         height = job['quality']
-        host = urlsplit(job['url']).hostname or ''
         if host in ('tiktok.com', 'instagram.com', 'x.com', 'twitter.com') or host.endswith(('.tiktok.com', '.instagram.com', '.x.com', '.twitter.com')):
             selectors = []
             for dimension_filter in (f'[width<={height}]', f'[height<={height}]', '[width=?0][height=?0]'):
@@ -49,31 +52,33 @@ def is_x_url(url):
     return host in ('x.com', 'twitter.com') or host.endswith(('.x.com', '.twitter.com'))
 
 
-def x_cookie_path():
-    configured = os.environ.get('MEDIAHUB_X_COOKIES')
-    path = Path(configured).expanduser() if configured else Path.home() / '.config' / 'mediahub' / 'x-cookies.txt'
-    return path if path.is_file() else None
-
-
-def friendly_error(message, is_x=False, cookies_available=False):
+def friendly_error(message):
     lower = message.lower()
-    if 'no video' in lower or 'not a video' in lower or 'no video could be found' in lower:
-        if is_x:
-            if cookies_available:
-                return 'X still did not expose a downloadable video after anonymous, syndication and signed-in cookie attempts. Check the download log; the post may be private, removed or use unsupported media.'
-            return 'This X post may be hidden behind a sensitive-content or sign-in warning. Add your own X cookies at ~/.config/mediahub/x-cookies.txt, restart Media Hub, then retry.'
-        return 'This post has no downloadable video. Try a Reel or video post rather than a photo.'
-    if 'empty media response' in lower or 'login required' in lower or 'rate-limit' in lower:
-        return 'The platform is limiting access or requires login. Try a public video later; private-account downloads are not supported.'
-    if 'sign in' in lower or 'not a bot' in lower or 'private video' in lower:
-        if is_x and not cookies_available:
-            return 'X requires signed-in access for this post. Add your own X cookies at ~/.config/mediahub/x-cookies.txt, restart Media Hub, then retry.'
-        return 'This platform requires account verification or this video is private. Try a publicly available video.'
+    if 'public internet' in lower:
+        return 'This link points to a local or private network. Use a public video page.'
+    if 'drm' in lower:
+        return 'This video uses DRM. Media Hub can save unprotected public video.'
+    if re.search(r'\bhttp(?: error)? (?:401|402|403)\b', lower) or any(
+            word in lower for word in ('login required', 'requires login', 'private video', 'sign in', 'log in', 'login_required',
+                                      'members only', 'members-only', 'subscriber', 'subscription', 'premium',
+                                      'paywall', 'password')):
+        return 'This site requires account verification, payment or permission, or blocks public downloads.'
+    if 'no audio track' in lower:
+        return 'This clip has no audio track. Choose Video to save it.'
+    if '2 gb' in lower:
+        return 'This download did not finish within the 2 GB source limit. Try a smaller rendition.'
+    if 'empty media response' in lower or 'rate-limit' in lower or 'http error 429' in lower:
+        return 'The platform is limiting access. Try the public video again later.'
+    if 'live video' in lower or 'live stream' in lower or 'is live' in lower:
+        return 'This is a live stream. Try the recording after it ends.'
+    if any(word in lower for word in ('unsupported url', 'no video', 'not a video', 'no downloadable',
+                                      'unsupported media', 'no formats found')):
+        return 'This page has no downloadable video that Media Hub can read. Try the video player’s own share link.'
     if 'requested format' in lower and ('not available' in lower or 'unavailable' in lower):
-        return 'No MP4 video matched this quality. Try a higher video quality (for example 1080p). Audio may still be available.'
+        return 'No stream matched this format. For MP4, try a higher video quality. MP3 requires an audio track.'
     if 'not available' in lower or 'unavailable' in lower or 'removed' in lower:
         return 'This video or format is unavailable. Try another video or a lower quality.'
-    if 'timed out' in lower or 'connection' in lower or 'certificate' in lower:
+    if any(word in lower for word in ('timed out', 'connection', 'certificate', 'failed to resolve')):
         return 'Could not connect to the video platform. Check your connection and retry. If it continues, update yt-dlp.'
     if 'no space' in lower:
         return 'Your device has run out of space. Remove saved downloads or free storage, then retry.'
@@ -104,8 +109,7 @@ class Worker:
                 if self.store.get(job['id'])['status'] in ('cancelled', 'cancelling'):
                     self.store.update(job['id'], status='cancelled')
                 else:
-                    cookies = x_cookie_path() if is_x_url(job['url']) else None
-                    self.store.update(job['id'], status='failed', error=friendly_error(str(exc), is_x=is_x_url(job['url']), cookies_available=bool(cookies)))
+                    self.store.update(job['id'], status='failed', error=friendly_error(str(exc)))
 
     def download(self, job):
         if not shutil.which('ffmpeg'):
@@ -116,31 +120,19 @@ class Worker:
             raise RuntimeError('Less than 256 MB free. Free storage before retrying.')
 
         logfile = directory / 'download.log'
-        host_is_x = is_x_url(job['url'])
-        cookies = x_cookie_path() if host_is_x else None
-        attempts = [(None, None)]
-        if host_is_x:
-            attempts.append(('syndication', None))
-            if cookies:
-                attempts.append((None, cookies))
+        attempts = [None, 'syndication'] if is_x_url(job['url']) else [None]
         last_error = None
 
-        for attempt_index, (twitter_api, cookies_path) in enumerate(attempts):
+        for attempt_index, twitter_api in enumerate(attempts):
             result = None
             tail = ''
             started = time.monotonic()
             process = None
-            if cookies_path:
-                mode = 'graphql/default + signed-in cookies'
-            else:
-                mode = twitter_api or 'graphql/default'
             with logfile.open('a') as output, logfile.open() as reader:
-                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({mode}) ===\n')
+                reader.seek(0, os.SEEK_END)
+                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({twitter_api or "public"}) ===\n')
                 output.flush()
-                if twitter_api is None and cookies_path is None:
-                    download_command = command(job, directory)
-                else:
-                    download_command = command(job, directory, twitter_api, cookies_path)
+                download_command = command(job, directory, twitter_api) if twitter_api else command(job, directory)
                 process = subprocess.Popen(download_command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
                 try:
                     while True:
@@ -156,7 +148,7 @@ class Worker:
                                 self.store.update(job['id'], title=str(json.loads(line[6:])))
                             elif line.startswith('RESULT:'):
                                 result = json.loads(line[7:])
-                            elif '[ExtractAudio]' in line or '[Merger]' in line:
+                            elif line.startswith('PROCESSING:') or '[ExtractAudio]' in line or '[Merger]' in line:
                                 if self.store.get(job['id'])['status'] not in ('cancelled', 'cancelling'):
                                     self.store.update(job['id'], status='processing')
                         cancelled = self.store.get(job['id'])['status'] in ('cancelled', 'cancelling')
@@ -196,7 +188,7 @@ class Worker:
                         return
 
                     last_error = tail[-1200:] or 'Download did not produce a file.'
-                    if not host_is_x or attempt_index + 1 == len(attempts):
+                    if attempt_index + 1 == len(attempts):
                         raise RuntimeError(last_error)
                 finally:
                     if process and process.poll() is None:

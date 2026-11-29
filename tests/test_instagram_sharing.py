@@ -35,7 +35,7 @@ def test_share_prefills_without_queuing_and_escapes_html(tmp_path):
     assert b'value="https://www.instagram.com/p/AbCd123/"' in response.data
     assert b'<script>alert(1)</script>' not in response.data
     assert client.get('/api/jobs').json['total'] == 0
-    bad = client.get('/', query_string={'url':'https://example.com/private'})
+    bad = client.get('/', query_string={'url':'https://instagram.com/stories/private/1234'})
     assert b'not supported' in bad.data
     assert client.get('/api/jobs').json['total'] == 0
 

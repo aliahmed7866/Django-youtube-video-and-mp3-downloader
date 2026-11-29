@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Flask, abort, jsonify, render_template, request, send_file, session
 from .store import Store
-from .links import extract_shared_link
+from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
 
 
@@ -36,13 +36,15 @@ def youtube_url(raw):
 
 
 def media_url(raw):
-    """Accept individual posts on supported platforms and official TikTok short links."""
-    if not isinstance(raw, str) or len(raw) > 2048:
-        raise ValueError('Paste a YouTube, TikTok, Instagram or X/Twitter video link.')
-    parsed = urlsplit(raw.strip())
-    if parsed.scheme not in ('https', 'http') or parsed.username or parsed.password or parsed.port not in (None, 80, 443):
-        raise ValueError('Use a YouTube, TikTok, Instagram or X/Twitter video link.')
-    host = (parsed.hostname or '').lower()
+    if not isinstance(raw, str) or len(raw) > 8000:
+        raise ValueError('Paste one public video page or direct media link.')
+    raw = public_page(raw.strip())
+    parsed = urlsplit(raw)
+    host = parsed.hostname.lower().rstrip('.')
+    if not social_host(host) and host != 't.co':
+        return raw
+    if parsed.port not in (None, 80, 443):
+        raise ValueError('Use the original video post link.')
     if host in ('x.com', 'www.x.com', 'm.x.com', 'mobile.x.com',
                 'twitter.com', 'www.twitter.com', 'm.twitter.com', 'mobile.twitter.com'):
         post = re.fullmatch(r'/(?:(?:[A-Za-z0-9_]{1,15}|i/web)/status|statuses)/([0-9]{1,25})(?:/video/([1-9][0-9]?))?/?', parsed.path)
@@ -124,7 +126,7 @@ def create_app(data_dir=None):
             'id': '/', 'name': 'Media Hub', 'short_name': 'Media Hub',
             'start_url': '/', 'scope': '/', 'display': 'standalone',
             'background_color': '#10191b', 'theme_color': '#10191b',
-            'description': 'Your YouTube, TikTok, Instagram and X/Twitter videos, saved for offline.',
+            'description': 'Save videos and audio from public web pages for offline playback.',
             'icons': [{'src': f'/static/icon-{size}.png', 'sizes': f'{size}x{size}', 'type': 'image/png', 'purpose': 'any maskable'} for size in (192, 512)],
             'share_target': {'action': '/', 'method': 'GET', 'params': {'url': 'url', 'text': 'text', 'title': 'title'}},
         })

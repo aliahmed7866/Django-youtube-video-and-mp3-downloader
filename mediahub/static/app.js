@@ -1,6 +1,7 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const token = $('meta[name="csrf-token"]').content;
+const socialSources = new Set(['YouTube', 'TikTok', 'Instagram', 'X/Twitter']);
 const formats = {
   video: [['360', '360p · Small'], ['480', '480p · Standard'], ['720', '720p · HD'], ['1080', '1080p · Full HD']],
   audio: [['128', '128 kbps · Small'], ['192', '192 kbps · Balanced'], ['320', '320 kbps · High']]
@@ -23,6 +24,7 @@ function source(url) {
     if (host === 'instagram.com' || host.endsWith('.instagram.com')) return 'Instagram';
     if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return 'TikTok';
     if (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com')) return 'YouTube';
+    return host.replace(/^www\./, '');
   } catch {}
   return 'Video';
 }
@@ -77,10 +79,12 @@ $('#player-dialog').addEventListener('close', () => {
 function render() {
   const search = $('#search').value.toLowerCase();
   const platform = $('#source-filter').value;
-  const visible = jobs.filter(job =>
-    (filter === 'all' || (filter === 'active' ? active(job) : job.status === filter)) &&
-    (platform === 'all' || source(job.url) === platform) &&
-    (job.title + ' ' + job.url + ' ' + source(job.url)).toLowerCase().includes(search));
+  const visible = jobs.filter(job => {
+    const name = source(job.url);
+    const matchesSource = platform === 'all' || platform === name || (platform === 'web' && !socialSources.has(name));
+    const matchesStatus = filter === 'all' || (filter === 'active' ? active(job) : job.status === filter);
+    return matchesSource && matchesStatus && (job.title + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
+  });
   const signature = JSON.stringify([visible, filter, platform, search, jobs.length]);
   if (signature === previous) return;
   previous = signature;
