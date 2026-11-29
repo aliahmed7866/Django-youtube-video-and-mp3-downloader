@@ -41,9 +41,9 @@ function setFormat(kind) {
     const option = node('option', label); option.value = value; option.selected = value === quality; return option;
   }));
 }
-async function api(url, method = 'GET', data) {
+async function api(url, method = 'GET', data, timeoutMs = 15000) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method, signal: controller.signal,
@@ -76,6 +76,56 @@ $('#player-dialog').addEventListener('close', () => {
   $('#player-body').replaceChildren();
 });
 
+let diagnosticsUrl = '/api/diagnostics', diagnosticsRequest = 0;
+async function loadDiagnostics() {
+  const request = ++diagnosticsRequest;
+  const url = diagnosticsUrl;
+  $('#refresh-diagnostics').disabled = true;
+  try {
+    const data = await api(url, 'GET', undefined, 25000);
+    if (request !== diagnosticsRequest) return;
+    $('#diagnostics-report').value = data.report;
+    $('#diagnostics-report').scrollTop = 0;
+    $('#save-diagnostics').href = url + '?download=1';
+    $('#save-diagnostics').download = data.filename;
+    $('#copy-diagnostics').disabled = false;
+  } catch (error) {
+    if (request === diagnosticsRequest) $('#diagnostics-status').textContent = error.message;
+  } finally { if (request === diagnosticsRequest) $('#refresh-diagnostics').disabled = false; }
+}
+function openDiagnostics(job) {
+  diagnosticsUrl = job ? `/api/jobs/${job.id}/diagnostics` : '/api/diagnostics';
+  $('#diagnostics-title').textContent = job ? 'Download diagnostics' : 'Media Hub diagnostics';
+  $('#diagnostics-report').value = '';
+  $('#save-diagnostics').removeAttribute('href');
+  $('#copy-diagnostics').disabled = true;
+  $('#diagnostics-status').textContent = 'Save or copy this report to share the failure details.';
+  $('#diagnostics-dialog').showModal();
+  loadDiagnostics();
+}
+$('#open-diagnostics').onclick = () => openDiagnostics();
+$('#close-diagnostics').onclick = () => $('#diagnostics-dialog').close();
+$('#refresh-diagnostics').onclick = loadDiagnostics;
+$('#copy-diagnostics').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('#diagnostics-report').value);
+    $('#diagnostics-status').textContent = 'Log copied. Paste it into your message.';
+  } catch {
+    $('#diagnostics-report').focus(); $('#diagnostics-report').select();
+    $('#diagnostics-status').textContent = 'Report selected. Press and hold, then choose Copy, or use Save log.';
+  }
+};
+$('#check-browser').onclick = async () => {
+  const button = $('#check-browser'); button.disabled = true;
+  $('#diagnostics-status').textContent = 'Testing Chromium startup… This can take up to 50 seconds.';
+  try {
+    const result = await api('/api/diagnostics/browser-check', 'POST', {}, 60000);
+    await loadDiagnostics();
+    $('#diagnostics-status').textContent = result.message;
+  } catch (error) { $('#diagnostics-status').textContent = error.message; }
+  finally { button.disabled = false; }
+};
+
 function render() {
   const search = $('#search').value.toLowerCase();
   const platform = $('#source-filter').value;
@@ -106,6 +156,9 @@ function render() {
     if (job.progress === -1) transfer = 'Looking for video in the browser…';
     if (job.progress === -2) transfer = 'Recording playback in real time…';
     content.append(node('p', job.status === 'downloading' ? transfer : statuses[job.status] || job.status, 'status'));
+    if (job.stage_label && ['downloading','processing','failed'].includes(job.status)) {
+      content.append(node('p', `${job.status === 'failed' ? 'Stopped at' : 'Step'}: ${job.stage_label}`));
+    }
     if (active(job) && job.status !== 'queued') {
       const progress = document.createElement('progress'); progress.max = 100;
       if (job.status === 'downloading' && job.progress >= 0) progress.value = job.progress;
@@ -114,6 +167,8 @@ function render() {
     if (job.error) content.append(node('p', job.error));
     card.append(content);
     const actions = node('div', '', 'actions');
+    const diagnostic = node('button', 'Diagnostics'); diagnostic.dataset.focusKey = job.id + ':diagnostics';
+    diagnostic.onclick = () => openDiagnostics(job); actions.append(diagnostic);
     if (job.status === 'failed' && job.error?.includes('screen recording')) {
       const add = node('a', 'Import recording'); add.href = '/editor#import-title'; actions.append(add);
     }

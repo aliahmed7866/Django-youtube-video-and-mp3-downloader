@@ -117,6 +117,7 @@ def player_site(tmp_path_factory):
         'skip_ad': "document.body.classList.add('vjs-ad-playing');v.src='/advert-stream';v.play();setTimeout(()=>{const skip=document.createElement('button');skip.textContent='Skip ad';host.append(skip);skip.onclick=e=>{if(!e.isTrusted)return;skip.remove();document.body.classList.remove('vjs-ad-playing');v.src='/stream';v.play()}},5200)",
         'shadow': "v.remove();const box=host.attachShadow({mode:'open'});box.innerHTML='<video muted controls></video>';box.querySelector('video').src='/stream';box.querySelector('video').play()",
         'locked': "v.src='/stream'",
+        'challenge': "v.src='/stream'",
     }
     hits = []
     browser_agents = set()
@@ -164,6 +165,8 @@ def player_site(tmp_path_factory):
             elif path.lstrip('/') in scripts:
                 mode = path.lstrip('/')
                 lock = '<input type=password>' if mode == 'locked' else ''
+                if mode == 'challenge':
+                    lock = '<p>Verify you are human</p>'
                 overlay = '<div class="ad-overlay" style="position:fixed;inset:0;z-index:999;background:transparent" onclick="location.href=&quot;/ad-landing&quot;"></div>' if mode == 'overlay' else ''
                 banner = '<iframe title="Advertisement" src="/ad-403"></iframe>' if mode == 'adframe' else ''
                 body = (f'<title>{mode} clip</title>{lock}{overlay}{banner}<button id=p>Play video</button>'
@@ -229,7 +232,7 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 
 
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
-                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers'])
+                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
@@ -240,8 +243,8 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert result.returncode and 'BROWSING:' not in result.stdout
         return
     assert 'BROWSING:' in result.stdout, (result.stderr,hits)
-    if mode in ('locked', 'drm'):
-        reason = 'subscription' if mode == 'locked' else 'DRM'
+    if mode in ('locked', 'drm', 'challenge'):
+        reason = {'locked': 'subscription', 'drm': 'DRM', 'challenge': 'CAPTCHA'}[mode]
         assert result.returncode and reason in result.stderr
         assert '/stream' not in hits
         assert not list(tmp_path.glob('*.mp4'))

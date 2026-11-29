@@ -31,6 +31,8 @@ const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &
   !/(?:^|[\W_])(?:advert|advertisement|banner|sponsor)(?:[\W_]|$)/i.test(
     [el.id,el.name,el.title].join(' '))).sort((a,b)=>area(b)-area(a));
 return {
+  blocked: window.__mediaHubBlocked || 0,
+  challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
   locked, encrypted: Boolean(window.__mediaHubEncrypted || video?.mediaKeys),
   advertising, skip: skip || null, loaded: video?.readyState >= 1,
   playing: Boolean(video && video.readyState >= 2 && !video.paused && !video.ended),

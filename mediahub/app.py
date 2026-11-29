@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import threading
 from urllib.parse import parse_qs, urlsplit
 
 from flask import Flask, abort, jsonify, render_template, request, send_file, session
@@ -11,6 +12,7 @@ from .store import Store
 from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
 from .browser_probe import browser_tools
+from .diagnostics import STAGES, check_browser, report
 
 
 def youtube_url(raw):
@@ -90,6 +92,7 @@ def create_app(data_dir=None):
     app.secret_key = secret.read_text()
     app.config.update(MAX_CONTENT_LENGTH=8192, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict', SESSION_COOKIE_NAME='mediahub_session')
     app.extensions['store'] = store
+    browser_check_lock = threading.Lock()
 
     @app.before_request
     def protect():
@@ -162,7 +165,33 @@ def create_app(data_dir=None):
                 raise ValueError()
         except ValueError:
             return jsonify(error='History limit must be between 1 and 5000.'), 400
-        return jsonify(jobs=store.list(limit), free_bytes=shutil.disk_usage(root).free, **store.summary())
+        rows = [{**job, 'stage_label': STAGES.get(job['stage'], '')} for job in store.list(limit)]
+        return jsonify(jobs=rows, free_bytes=shutil.disk_usage(root).free, **store.summary())
+
+    @app.get('/api/diagnostics')
+    @app.get('/api/jobs/<ident>/diagnostics')
+    def diagnostics(ident=None):
+        job = store.get(ident) if ident else None
+        if ident and (not re.fullmatch(r'[a-f0-9]{32}', ident) or not job):
+            abort(404)
+        workers = {name: bool(app.extensions.get(name) and app.extensions[name].thread.is_alive())
+                   for name in ('worker', 'editor')}
+        text = report(store, job, workers)
+        filename = f'mediahub-{ident[:8] if ident else "setup"}-diagnostics.txt'
+        if request.args.get('download') == '1':
+            response = app.response_class(text, mimetype='text/plain')
+            response.headers['Content-Disposition'] = f'attachment; filename="{filename}"'
+            return response
+        return jsonify(report=text, filename=filename)
+
+    @app.post('/api/diagnostics/browser-check')
+    def browser_check():
+        if not browser_check_lock.acquire(blocking=False):
+            return jsonify(error='A browser setup check is already running.'), 409
+        try:
+            return jsonify(check_browser(root))
+        finally:
+            browser_check_lock.release()
 
     @app.post('/api/queue')
     def queue():

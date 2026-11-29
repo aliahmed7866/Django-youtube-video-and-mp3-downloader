@@ -1,6 +1,7 @@
 """Find clear media presented during ordinary, anonymous Chromium playback."""
 import base64
 import json
+import os
 from http.cookiejar import Cookie, MozillaCookieJar
 import re
 import shutil
@@ -16,6 +17,7 @@ import requests
 
 from .browser_network import public_proxy
 from .links import public_page
+from .diagnostics import STAGES, binary_version, emit, read_log
 
 INSPECT = Path(__file__).with_name('player_inspect.js').read_text()
 GUARD = Path(__file__).with_name('player_guard.js').read_text()
@@ -39,16 +41,19 @@ class Driver:
         self.url = f'http://127.0.0.1:{port}/session'
         self.http = requests.Session()
         self.http.trust_env = False
+        self.stage = 'browser_start'
+        self.network_failures = set()
 
     def call(self, path, data=None, method='POST'):
         timeout = 30 if self.url.endswith('/session') and path == '' else 10
-        reply = self.http.request(method, self.url + path, json=data, timeout=timeout)
+        try:
+            reply = self.http.request(method, self.url + path, json=data, timeout=timeout)
+        except requests.Timeout as exc:
+            raise ValueError(f'Browser command timed out after {timeout}s during {STAGES.get(self.stage, self.stage)} ({path or "create session"}).') from exc
         value = reply.json()['value']
         if not reply.ok:
-            if path == '':
-                detail = value.get('message', '').splitlines()
-                if detail:
-                    print('Browser startup: ' + detail[0][:300], file=sys.stderr, flush=True)
+            detail = value.get('message', '').splitlines()
+            emit(self.stage, f'Browser command {path or "create session"}: {value.get("error")}. ' + '\n'.join(detail[:4])[:1600])
             raise RuntimeError(value.get('error', 'Browser command failed'))
         return value
 
@@ -64,8 +69,12 @@ def browser_session(binary, executable, proxy, scratch):
     # ChromeDriver binds an OS-assigned loopback port. Chromium's control
     # channel uses a pipe. ChromeDriver allocates a fresh profile per session.
     log = scratch / 'driver.log'
+    chrome_log = scratch / 'chrome.log'
+    failed = False
+    emit('browser_start', 'Starting ChromeDriver (6s limit), then Chromium (30s limit).')
     with log.open('wb') as output:
-        process = subprocess.Popen([executable, '--port=0'], stdout=output, stderr=subprocess.STDOUT)
+        process = subprocess.Popen([executable, '--port=0'], stdout=output, stderr=subprocess.STDOUT,
+                                   env={**os.environ, 'CHROME_LOG_FILE': str(chrome_log)})
     driver = None
     try:
         deadline = time.monotonic() + 6
@@ -91,7 +100,11 @@ def browser_session(binary, executable, proxy, scratch):
         driver.call('/timeouts', {'script': 4000, 'pageLoad': 8000})
         driver.cdp('Browser.setDownloadBehavior', behavior='deny')
         driver.cdp('Page.addScriptToEvaluateOnNewDocument', source=GUARD)
+        emit('browser_start', 'Chromium session ready; popup and download guards installed.')
         yield driver
+    except BaseException:
+        failed = True
+        raise
     finally:
         if driver:
             if not driver.url.endswith('/session'):
@@ -104,12 +117,21 @@ def browser_session(binary, executable, proxy, scratch):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        if failed:
+            for name in (log, chrome_log):
+                if name.exists():
+                    emit('browser_log', f'{name.name} (last lines):\n' + '\n'.join(read_log(name).splitlines()[-25:]))
 
 
 def network_sources(driver, sources, requests_by_url, denied):
     for item in driver.call('/se/log', {'type': 'performance'}):
         event = json.loads(item['message'])['message']
         p = event['params']
+        if event['method'] == 'Network.loadingFailed':
+            error = p.get('errorText', 'unknown network error')
+            if not p.get('canceled') and error not in driver.network_failures and len(driver.network_failures) < 5:
+                driver.network_failures.add(error)
+                emit(driver.stage, f'Browser network failure: {error}; request type={p.get("type", "unknown")}.')
         if event['method'] == 'Network.requestWillBeSent':
             req = p['request']
             ref = req['headers'].get('Referer', '')
@@ -122,6 +144,8 @@ def network_sources(driver, sources, requests_by_url, denied):
         kind = p.get('type')
         if kind in ('Document', 'Media') and status in (401, 402, 403):
             denied.add(res['url'])
+        if kind in ('Document', 'Media') and status >= 400:
+            emit(driver.stage, f'HTTP {status} for {res["url"]} ({kind}).')
         if status not in (200, 206):
             continue
         url = res['url']
@@ -170,7 +194,10 @@ def record_playback(driver, video, duration, scratch, main_window, frame_path):
     if not driver.script(RECORD, video, BLOB_LIMIT):
         raise ValueError(NO_SOURCE)
     print('RECORDING:', file=sys.stderr, flush=True)
+    driver.stage = 'record'
+    emit('record', f'Recording seekable player, duration={duration:.1f}s; limit=300s/32 MB.')
     deadline = time.monotonic() + duration + 15
+    heartbeat = 0
     while time.monotonic() < deadline:
         if close_popups(driver, main_window):
             switch_frame(driver, frame_path)
@@ -178,6 +205,9 @@ def record_playback(driver, video, duration, scratch, main_window, frame_path):
         if player['locked'] or player['encrypted'] or player['advertising']:
             raise ValueError(ACCESS if player['locked'] else DRM if player['encrypted'] else NO_SOURCE)
         state = driver.script('return window.__mediaHubRecording')
+        if time.monotonic() - heartbeat >= 5:
+            emit('record', 'Recording is active.')
+            heartbeat = time.monotonic()
         if not state or state['error']:
             raise ValueError(DRM if state and state['error'] == 'drm' else NO_SOURCE)
         if state['ready']:
@@ -247,6 +277,8 @@ def press_play(driver, state):
 
 
 def discover(driver, url, scratch):
+    driver.stage = 'page'
+    emit('page', f'Opening {url}; player discovery limit=35s.')
     main_window = driver.call('/window', method='GET')
     driver.call('/url', {'url': public_page(url)})
     sources, requests_by_url, played, tested_blobs, denied = {}, {}, {}, set(), set()
@@ -257,6 +289,7 @@ def discover(driver, url, scratch):
     eligible_after = 0
     switched = set()
     server_wait = time.monotonic()
+    last_summary, summary_at = None, 0
     while time.monotonic() < deadline:
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
@@ -265,6 +298,8 @@ def discover(driver, url, scratch):
             time.sleep(.25)
             continue
         root = frames[0][1]
+        if root.get('challenge'):
+            raise ValueError('The site is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
         if root['locked'] or root['url'] in denied:
             raise ValueError(ACCESS)
         # Prefer a visible video to a button. Only operate one player per job.
@@ -272,6 +307,15 @@ def discover(driver, url, scratch):
                          key=lambda entry: (entry[1]['loaded'], entry[1]['area']), reverse=True)
         if not players:
             players = [(path, s) for path, s in frames if s['button']]
+        if root['url'].startswith(('http:', 'https:')):
+            driver.stage = 'player'
+        summary = (len(frames), sum(bool(s['video']) for _, s in frames),
+                   sum(bool(s['button']) for _, s in frames), len(sources),
+                   bool(players and players[0][1]['loaded']), bool(players and players[0][1]['advertising']),
+                   sum(s.get('blocked', 0) for _, s in frames))
+        if summary != last_summary or time.monotonic() - summary_at >= 5:
+            emit(driver.stage, f'Frames={summary[0]}; video players={summary[1]}; Play controls={summary[2]}; media candidates={summary[3]}; loaded={summary[4]}; ad playing={summary[5]}; blocked popups/redirects={summary[6]}; {max(0, deadline-time.monotonic()):.0f}s left.')
+            summary_at, last_summary = time.monotonic(), summary
         if players:
             path, state = players[0]
             if state['locked'] or state['url'] in denied or (state['src'] in denied and not state['advertising']):
@@ -287,7 +331,7 @@ def discover(driver, url, scratch):
             tries, last = played.get(state['url'], (0, 0))
             can_attempt = state['skip'] if state['advertising'] else not state['playing']
             if can_attempt and tries < 5 and time.monotonic() - last >= 1:
-                print(f'Player attempt {tries + 1}.', file=sys.stderr, flush=True)
+                emit('player', f'Player attempt {tries + 1}; nested depth={len(path)}; skip ad={bool(state["skip"])}.')
                 press_play(driver, state)
                 played[state['url']] = (tries + 1, time.monotonic())
             if state['advertising']:
@@ -306,6 +350,7 @@ def discover(driver, url, scratch):
                 tested_blobs.add(src)
                 size = load_blob(driver, state['video'])
                 if size:
+                    emit('download', f'Saving complete browser media ({size} bytes).')
                     write_blob(driver, size, scratch)
                     inspect_frames(driver)
                     return {'title': title, 'source': 'blob'}
@@ -315,6 +360,7 @@ def discover(driver, url, scratch):
                     candidate_key, first_seen = choice, time.monotonic()
                 if time.monotonic() - first_seen >= 2:
                     referer = requests_by_url.get(choice, ('', ''))[1] or state['url']
+                    emit('download', f'Player source selected: {choice}')
                     return {'title': title, 'source': choice, 'referer': referer}
             elif state['duration']:
                 playable_since = playable_since or time.monotonic()
@@ -326,6 +372,7 @@ def discover(driver, url, scratch):
             alternatives = [(path, s, server) for path, s in frames for server in s['servers']
                             if (s['url'], server['label']) not in switched]
             if alternatives:
+                emit('player', f'Trying alternative server {len(switched) + 1}/3.')
                 path, state, server = alternatives[0]
                 switch_frame(driver, path)
                 press_play(driver, {**state, 'video': None, 'loaded': False,
@@ -335,7 +382,7 @@ def discover(driver, url, scratch):
                 first_seen = playable_since = candidate_key = None
                 eligible_after = server_wait = time.monotonic()
         time.sleep(.25)
-    raise ValueError(NO_SOURCE)
+    raise ValueError(NO_SOURCE + ' Player discovery timed out after 35 seconds. See the frame/player counts in Diagnostics.')
 
 
 def save_browser_session(driver, result, scratch):
@@ -360,11 +407,23 @@ def probe(url, scratch):
     binary, executable = browser_tools()
     if not binary or not executable:
         raise ValueError(NEED_BROWSER)
-    print(f'Browser playback using {binary} and {executable}.', file=sys.stderr, flush=True)
+    emit('browser_start', f'Browser: {binary}; {binary_version(binary)}. Driver: {executable}; {binary_version(executable)}.')
     with public_proxy(urlsplit(url).port) as port, browser_session(binary, executable, port, scratch) as driver:
         result = discover(driver, url, scratch)
         save_browser_session(driver, result, scratch)
         return result
+
+
+def check(scratch):
+    binary, executable = browser_tools()
+    if not binary or not executable:
+        raise ValueError(NEED_BROWSER)
+    emit('browser_start', f'Browser: {binary_version(binary)}; driver: {binary_version(executable)}.')
+    with public_proxy() as port, browser_session(binary, executable, port, scratch) as driver:
+        driver.call('/url', {'url': 'data:text/html,<title>Media Hub setup check</title>'})
+        if driver.script('return 6 * 7') != 42:
+            raise ValueError('Browser page scripting failed.')
+    return {'ok': True, 'message': 'Browser started and page scripting passed.'}
 
 
 if __name__ == '__main__':
@@ -372,12 +431,13 @@ if __name__ == '__main__':
         raise SystemExit(1)
     signal.signal(signal.SIGTERM, stop)
     try:
-        print(json.dumps(probe(sys.argv[1], Path(sys.argv[2]))), flush=True)
+        result = check(Path(sys.argv[2])) if sys.argv[1] == '--check' else probe(sys.argv[1], Path(sys.argv[2]))
+        print(json.dumps(result), flush=True)
     except (OSError, RuntimeError, requests.RequestException, ValueError) as error:
         if isinstance(error, ValueError):
             reason = str(error)
         else:
-            print(f'Browser diagnostic: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
+            emit('browser_error', f'{type(error).__name__}: {error}')
             reason = 'Browser playback could not start or finish.'
         print(json.dumps({'error': reason}), flush=True)
         sys.exit(1)

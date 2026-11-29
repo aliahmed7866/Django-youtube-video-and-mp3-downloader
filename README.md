@@ -33,6 +33,19 @@ Browser playback looks for complete video files and HLS/DASH manifests loaded by
 
 For these public pages, Media Hub prefers an available rendition within the quality limit and checks the downloaded media locally. If needed it converts to H.264/AAC MP4 and scales the shorter edge down to the selected ceiling. MP3 needs a source audio track.
 
+If a download fails or appears stuck, tap **Diagnostics** on its card. **Save log** downloads a text report to your phone; **Copy log** lets you paste it into a message. The report includes the last stage, timestamped events, tool versions, browser startup errors, player/frame counts, blocked popup/redirect counts, network failures, exit codes and timeouts. Reports are also available for older jobs and active downloads. Refresh the report to see new output. Link paths, queries, media titles and credential headers are removed from exported logs; review the report before sharing and send the failing page link separately.
+
+Use **Check browser setup** in that dialog, or under **Something not working? Get a diagnostic log**, to test Chromium startup and page scripting without visiting a website. The check has a 50-second limit and retains its result. Finding an executable on PATH alone does not establish that the browser can start. The test does not establish compatibility with a particular video site.
+
+Downloads that produce no output for three minutes are stopped with a message naming the stage. Transfers and browser recordings emit activity updates; conversion allows up to 30 minutes without output. The existing two-hour total limit still applies. Logs are kept with the job and removed when you remove it. Shared reports retain the beginning and end of large logs, up to 96 KB of source log text. If the web interface is unavailable, export the latest failed job from Termux:
+
+```bash
+cd ~/Django-youtube-video-and-mp3-downloader
+.venv/bin/python -m mediahub.diagnostics --latest > ~/mediahub-diagnostics.txt
+```
+
+The CLI uses `MEDIAHUB_DATA_DIR` when set, otherwise the default data folder. Add `--check-browser` to include a fresh browser startup check. Exporting does not send the report anywhere.
+
 Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Each job saves at most one video.
 
 The initial view includes 200 jobs with active downloads always first; Show more history expands this up to 5,000 jobs. Counts cover all stored jobs; search and filters apply to the loaded history. Queued work is processed oldest first. At most 20 active/queued jobs are accepted. Each source stream is limited to 2 GB, and a download times out after two hours; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed partial files remain until their job is removed.

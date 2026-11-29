@@ -21,6 +21,9 @@ class Store:
             columns = {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}
             if 'mode' not in columns:
                 db.execute("ALTER TABLE jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'")
+            for name, definition in (('stage', "TEXT NOT NULL DEFAULT ''"), ('stage_at', 'REAL NOT NULL DEFAULT 0')):
+                if name not in columns:
+                    db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
 
     @contextmanager
     def connect(self):
@@ -66,7 +69,7 @@ class Store:
         return self.get(ident)
 
     def update(self, ident, **fields):
-        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error'}
+        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error', 'stage', 'stage_at'}
         with self.connect() as db:
             db.execute('UPDATE jobs SET ' + ','.join(k+'=?' for k in fields) + ' WHERE id=?', (*fields.values(), ident))
 

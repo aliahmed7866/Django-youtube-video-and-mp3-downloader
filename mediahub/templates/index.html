@@ -44,9 +44,21 @@
     <p>Some players build the whole clip in memory. Media Hub can save these files up to 32 MB. If a short video plays without a reusable file, Media Hub tries recording the player in real time, up to five minutes and 32 MB. Recording may reduce quality.</p>
     <p>If only your phone’s browser can play the public clip, choose <strong>Screen record</strong> in Android Quick Settings, play the clip and stop the recording. In the editor, choose <a href="/editor#import-title">Add videos</a> to import it. Audio availability depends on the player and device.</p>
   </details>
+  <details class="help" id="diagnostics-help"><summary>Something not working? Get a diagnostic log</summary>
+    <p>Tap <strong>Diagnostics</strong> on the failed download, then <strong>Save log</strong> or <strong>Copy log</strong>. Send that report with the page link so the failing step can be identified. Logs also work while a download is running.</p>
+    <p><strong>Check browser setup</strong> tests whether Chromium can start and run a page on this device. It takes up to 50 seconds and does not visit the video site.</p>
+    <button id="open-diagnostics" type="button" class="secondary">Check setup / get log</button>
+  </details>
   <details class="help"><summary>Sharing from your phone</summary><p>After installing the sharing bridge in Termux, choose <strong>Share → Termux</strong> in your browser or video app. Media Hub opens with the link ready for you to review.</p><p>You can also install Media Hub from your browser menu. On supported browsers, the installed app can appear directly in the Share menu. If it does not, use Share → Termux or Copy link.</p><p>Termux and the Media Hub service need to be running. Media Hub looks for video available without signing in or paying. Some custom players and DRM-protected streams cannot be saved.</p></details>
 </main>
 <footer><span>MEDIA HUB</span><span>On your device. At your pace.</span></footer>
 </div>
 <dialog id="player-dialog" aria-labelledby="player-title"><div class="player-heading"><h2 id="player-title">Preview</h2><button id="close-player" class="secondary" autofocus>Close</button></div><div id="player-body"></div><p id="player-message" role="status"></p></dialog>
+<dialog id="diagnostics-dialog" aria-labelledby="diagnostics-title">
+  <div class="player-heading"><h2 id="diagnostics-title">Download diagnostics</h2><button id="close-diagnostics" class="secondary" autofocus>Close</button></div>
+  <p class="hint">Link paths, queries, media titles and credential headers are omitted. Review the report before sharing.</p>
+  <p id="diagnostics-status" role="status" aria-live="polite"></p>
+  <label for="diagnostics-report">Diagnostic report</label><textarea id="diagnostics-report" readonly spellcheck="false"></textarea>
+  <div class="diagnostics-actions"><button id="copy-diagnostics" class="secondary">Copy log</button><a id="save-diagnostics" class="secondary" download>Save log</a><button id="refresh-diagnostics" class="secondary">Refresh log</button><button id="check-browser" class="secondary">Check browser setup</button></div>
+</dialog>
 </body></html>
