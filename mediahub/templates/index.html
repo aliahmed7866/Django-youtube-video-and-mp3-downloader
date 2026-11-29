@@ -26,7 +26,8 @@
         <div class="quality"><label for="quality">Quality</label><select id="quality"><option value="360">360p · Small</option><option value="480">480p · Standard</option><option value="720" selected>720p · HD</option><option value="1080">1080p · Full HD</option></select></div>
         <button class="primary" id="submit" type="submit">Add download <span>↘</span></button>
       </div>
-      <p class="hint">Pages with several videos save the first entry. Choose a video’s own page for a specific clip.</p>
+      <label class="choice"><input id="browser-mode" type="checkbox" aria-describedby="browser-mode-help"> Use browser playback</label>
+      <p id="browser-mode-help" class="hint">For popup-heavy pages or downloads that pick up an advert. Paste the episode’s own page.</p>
     </form>
     <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>
   </section>
@@ -39,7 +40,7 @@
     <div id="empty" hidden><div class="empty-icon">↘</div><h3>A little space for your favourites.</h3><p>Paste a video link above to save your first video or track.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
   </section>
   <details class="help" id="browser-playback"><summary>Browser playback and screen recordings</summary>
-    <p>If a public page loads its video after you press Play, Media Hub can open a fresh Chromium session and try Play automatically. {% if browser_ready %}Chromium and ChromeDriver are installed.{% else %}Enable this once in Termux with <code>pkg install x11-repo &amp;&amp; pkg install chromium</code>. Then retry the link.{% endif %}</p>
+    <p>If a public page loads its video after you press Play, Media Hub can open a fresh Chromium session, block popups and retry Play. It focuses on the main visible player and labelled player controls. Use browser playback if ordinary extraction saves an advert. {% if browser_ready %}Chromium and ChromeDriver are installed.{% else %}Enable this once in Termux with <code>pkg install x11-repo &amp;&amp; pkg install chromium</code>. Then retry the link.{% endif %}</p>
     <p>Some players build the whole clip in memory. Media Hub can save these files up to 32 MB. If a short video plays without a reusable file, Media Hub tries recording the player in real time, up to five minutes and 32 MB. Recording may reduce quality.</p>
     <p>If only your phone’s browser can play the public clip, choose <strong>Screen record</strong> in Android Quick Settings, play the clip and stop the recording. In the editor, choose <a href="/editor#import-title">Add videos</a> to import it. Audio availability depends on the player and device.</p>
   </details>

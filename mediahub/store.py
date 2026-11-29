@@ -11,12 +11,16 @@ class Store:
         self.path = root / 'jobs.sqlite3'
         with self.connect() as db:
             db.execute('PRAGMA journal_mode=WAL')
+            db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
             db.execute('''CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, url TEXT NOT NULL, kind TEXT NOT NULL,
                 quality TEXT NOT NULL, status TEXT NOT NULL, progress REAL DEFAULT 0,
                 title TEXT DEFAULT '', filename TEXT DEFAULT '', error TEXT DEFAULT '',
                 created REAL NOT NULL)''')
+            columns = {row['name'] for row in db.execute('PRAGMA table_info(jobs)')}
+            if 'mode' not in columns:
+                db.execute("ALTER TABLE jobs ADD COLUMN mode TEXT NOT NULL DEFAULT 'auto'")
 
     @contextmanager
     def connect(self):
@@ -47,16 +51,18 @@ class Store:
             row = db.execute('SELECT * FROM jobs WHERE id=?', (ident,)).fetchone()
             return dict(row) if row else None
 
-    def add(self, url, kind, quality):
+    def add(self, url, kind, quality, mode='auto'):
+        if mode not in ('auto', 'browser'):
+            raise ValueError('Choose automatic or browser playback.')
         ident = uuid.uuid4().hex
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            if db.execute("SELECT 1 FROM jobs WHERE url=? AND kind=? AND quality=? AND status IN ('queued','downloading','processing','cancelling')", (url, kind, quality)).fetchone():
+            if db.execute("SELECT 1 FROM jobs WHERE url=? AND kind=? AND quality=? AND mode=? AND status IN ('queued','downloading','processing','cancelling')", (url, kind, quality, mode)).fetchone():
                 raise ValueError('This video and quality are already in your queue.')
             if db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','downloading','processing','cancelling')").fetchone()[0] >= 20:
                 raise ValueError('Queue is full. Wait for a download to finish.')
-            db.execute('INSERT INTO jobs (id,url,kind,quality,status,created) VALUES (?,?,?,?,?,?)',
-                       (ident, url, kind, quality, 'queued', time.time()))
+            db.execute('INSERT INTO jobs (id,url,kind,quality,status,created,mode) VALUES (?,?,?,?,?,?,?)',
+                       (ident, url, kind, quality, 'queued', time.time(), mode))
         return self.get(ident)
 
     def update(self, ident, **fields):

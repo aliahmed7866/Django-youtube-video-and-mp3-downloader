@@ -14,10 +14,11 @@ from .links import social_host
 
 def command(job, directory, fallback=None):
     host = urlsplit(job['url']).hostname or ''
-    if not social_host(host) or fallback == 'browser':
+    browser = fallback == 'browser' or job.get('mode') == 'browser'
+    if not social_host(host) or browser:
         args = [sys.executable, '-m', 'mediahub.public_download', job['kind'], job['quality'],
                 str(directory.resolve()), job['url']]
-        return args + (['browser'] if fallback == 'browser' else [])
+        return args + (['browser'] if browser else [])
     args = [sys.executable, '-m', 'yt_dlp', '--ignore-config', '--no-playlist',
             '--use-extractors', 'Youtube,TikTok,vm[.]tiktok,Instagram,twitter',
             '--playlist-items', '1', '--no-live-from-start', '--match-filter', '!is_live', '--js-runtimes', 'node',
@@ -136,8 +137,8 @@ class Worker:
             raise RuntimeError('Less than 256 MB free. Free storage before retrying.')
 
         logfile = directory / 'download.log'
-        attempts = [None, 'syndication'] if is_x_url(job['url']) else [None]
-        can_browse = social_host(urlsplit(job['url']).hostname or '')
+        attempts = [None, 'syndication'] if is_x_url(job['url']) and job.get('mode') != 'browser' else [None]
+        can_browse = job.get('mode') != 'browser' and social_host(urlsplit(job['url']).hostname or '')
         last_error = None
 
         for attempt_index, fallback in enumerate(attempts):
