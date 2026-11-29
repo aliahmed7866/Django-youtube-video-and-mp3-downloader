@@ -122,6 +122,19 @@ print('RESULT:'+json.dumps({{'title':'test','filepath':{str(output)!r}}}),flush=
     assert store.get(job['id'])['stage'] == 'complete'
 
 
+def test_removing_completed_job_during_log_cleanup_does_not_fail(tmp_path, monkeypatch):
+    app, client, headers = client_for(tmp_path)
+    store = app.extensions['store']
+    job = store.add('https://media.example.org/video', 'video', '720')
+    worker = Worker(store)
+    def complete_and_remove(job, directory):
+        store.update(job['id'], status='complete')
+        assert client.delete(f'/api/jobs/{job["id"]}', headers=headers).status_code == 204
+    monkeypatch.setattr(worker, '_download', complete_and_remove)
+    worker.download(job)
+    assert store.get(job['id']) is None
+
+
 def test_browser_command_timeout_has_stage(monkeypatch):
     import requests
     driver = browser_probe.Driver(12345)

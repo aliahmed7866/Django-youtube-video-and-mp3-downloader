@@ -133,7 +133,10 @@ class Worker:
             try:
                 self.download(job)
             except Exception as exc:
-                if self.store.get(job['id'])['status'] in ('cancelled', 'cancelling'):
+                latest = self.store.get(job['id'])
+                if not latest:
+                    continue
+                if latest['status'] in ('cancelled', 'cancelling'):
                     self.store.update(job['id'], status='cancelled')
                 else:
                     self.store.update(job['id'], status='failed', error=friendly_error(str(exc)))
@@ -148,10 +151,13 @@ class Worker:
             self._download(job, directory)
         except Exception as exc:
             latest = self.store.get(job['id'])
-            append_event(logfile, latest['stage'], str(exc), outcome='failed')
+            if latest:
+                append_event(logfile, latest['stage'], str(exc), outcome='failed')
             raise
         else:
             latest = self.store.get(job['id'])
+            if not latest:
+                return
             if latest['status'] == 'complete':
                 self.store.update(job['id'], stage='complete', stage_at=time.time())
             append_event(logfile, latest['stage'], f'Download ended: {latest["status"]}.')

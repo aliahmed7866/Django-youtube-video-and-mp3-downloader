@@ -58,8 +58,13 @@ def emit(stage, message, **fields):
 
 
 def append_event(path, stage, message, **fields):
-    with path.open('a') as output:
-        output.write(event(stage, message, **fields) + '\n')
+    try:
+        with path.open('a') as output:
+            output.write(event(stage, message, **fields) + '\n')
+    except OSError:
+        # Logging must not replace the original failure (for example a full
+        # disk), or fail a job removed immediately after it completed.
+        pass
 
 
 def read_log(path):
