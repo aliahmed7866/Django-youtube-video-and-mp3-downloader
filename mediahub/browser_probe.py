@@ -26,7 +26,7 @@ DRM = 'This player uses DRM.'
 
 
 def browser_tools():
-    binary = next((path for name in ('chromium-browser', 'chromium', 'google-chrome')
+    binary = next((path for name in ('google-chrome', 'chromium-browser', 'chromium')
                    if (path := shutil.which(name))), None)
     return binary, shutil.which('chromedriver')
 
@@ -42,6 +42,10 @@ class Driver:
         reply = self.http.request(method, self.url + path, json=data, timeout=timeout)
         value = reply.json()['value']
         if not reply.ok:
+            if path == '':
+                detail = value.get('message', '').splitlines()
+                if detail:
+                    print('Browser startup: ' + detail[0][:300], file=sys.stderr, flush=True)
             raise RuntimeError(value.get('error', 'Browser command failed'))
         return value
 
@@ -55,7 +59,7 @@ class Driver:
 @contextmanager
 def browser_session(binary, executable, proxy, scratch):
     # ChromeDriver binds an OS-assigned loopback port. Chromium's control
-    # channel uses a pipe and its profile belongs exclusively to this job.
+    # channel uses a pipe. ChromeDriver allocates a fresh profile per session.
     log = scratch / 'driver.log'
     with log.open('wb') as output:
         process = subprocess.Popen([executable, '--port=0'], stdout=output, stderr=subprocess.STDOUT)
@@ -75,7 +79,7 @@ def browser_session(binary, executable, proxy, scratch):
                 '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
                 '--proxy-bypass-list=<-loopback>', f'--proxy-server=socks5://127.0.0.1:{proxy}',
                 '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
-                f'--user-data-dir={scratch / "profile"}', '--mute-audio']
+                '--mute-audio']
         caps = {'pageLoadStrategy': 'none', 'goog:loggingPrefs': {'performance': 'ALL'},
                 'goog:chromeOptions': {'binary': binary, 'args': args}}
         result = driver.call('', {'capabilities': {'alwaysMatch': caps}})
@@ -275,6 +279,7 @@ def probe(url, scratch):
     binary, executable = browser_tools()
     if not binary or not executable:
         raise ValueError(NEED_BROWSER)
+    print(f'Browser playback using {binary} and {executable}.', file=sys.stderr, flush=True)
     with public_proxy(urlsplit(url).port) as port, browser_session(binary, executable, port, scratch) as driver:
         return discover(driver, url, scratch)
 
@@ -286,6 +291,10 @@ if __name__ == '__main__':
     try:
         print(json.dumps(probe(sys.argv[1], Path(sys.argv[2]))), flush=True)
     except (OSError, RuntimeError, requests.RequestException, ValueError) as error:
-        reason = str(error) if isinstance(error, ValueError) else 'Browser playback could not start or finish.'
+        if isinstance(error, ValueError):
+            reason = str(error)
+        else:
+            print(f'Browser diagnostic: {type(error).__name__}: {error}', file=sys.stderr, flush=True)
+            reason = 'Browser playback could not start or finish.'
         print(json.dumps({'error': reason}), flush=True)
         sys.exit(1)
