@@ -11,7 +11,7 @@ from urllib.parse import urljoin
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.generic import GenericIE
 from yt_dlp.globals import plugin_dirs
-from yt_dlp.utils import DownloadError, sanitize_filename, smuggle_url
+from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError, sanitize_filename, smuggle_url
 
 from .links import public_ip, public_page
 
@@ -83,7 +83,7 @@ def check_connect(address):
         raise PermissionError('Only public Internet destinations can be downloaded.')
 
 
-def fetch(url, kind, quality, scratch):
+def fetch(url, kind, quality, scratch, referer=None):
     last_percent = None
 
     def progress(event):
@@ -114,6 +114,8 @@ def fetch(url, kind, quality, scratch):
         'max_filesize': MAX_BYTES, 'progress_hooks': [progress],
         'ffmpeg_location': str(scratch),  # No external tools in the fetch phase.
     }
+    if referer:
+        opts['http_headers'] = {'Referer': public_page(referer)}
     with PublicYoutubeDL(opts) as ydl:
         ydl.add_info_extractor(PageExtractor())
         info = ydl.extract_info(url, download=False)
@@ -180,7 +182,26 @@ def save_media(paths, kind, quality, output):
     subprocess.run([*args, str(output)], check=True)
 
 
-def main(kind, quality, directory, url):
+def browser_result(url, scratch):
+    print('BROWSING:', flush=True)
+    with subprocess.Popen([sys.executable, '-m', 'mediahub.browser_probe', url, str(scratch)],
+                          stdout=subprocess.PIPE, text=True) as process:
+        try:
+            output, _ = process.communicate(timeout=365)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+            try:
+                process.wait(timeout=12)
+            except subprocess.TimeoutExpired:
+                process.kill()
+            raise
+        result = json.loads(output) if output.strip() else {}
+        if process.returncode or not result:
+            raise ValueError(result.get('error', 'Browser playback could not start.'))
+        return result
+
+
+def main(kind, quality, directory, url, mode='extract'):
     fetching = True
 
     def guard(event, args):
@@ -195,7 +216,27 @@ def main(kind, quality, directory, url):
     plugin_dirs.value = []
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         scratch = Path(tmp)
-        title, paths = fetch(url, kind, quality, scratch)
+        if mode == 'extract':
+            try:
+                title, paths = fetch(url, kind, quality, scratch)
+            except DownloadError as exc:
+                cause = exc.exc_info[1] if exc.exc_info else None
+                no_formats = isinstance(cause, ExtractorError) and cause.cause is None and re.fullmatch(
+                    r'No (?:video )?formats found[.!]?', cause.orig_msg, re.I)
+                if not isinstance(cause, UnsupportedError) and not no_formats:
+                    raise
+                mode = 'browser'
+        if mode == 'browser':
+            fetching = False
+            result = browser_result(public_page(url), scratch)
+            fetching = True
+            if result['source'] == 'blob':
+                title, paths = result['title'] or 'Video', [scratch / 'browser-media']
+            else:
+                candidate = public_page(result['source'])
+                title, paths = fetch(candidate, kind, quality, scratch, result['referer'])
+                title = result['title'] or title
+            print('TITLE:' + json.dumps(title), flush=True)
         fetching = False
         print('PROCESSING:', flush=True)
         ext = 'mp3' if kind == 'audio' else 'mp4'
@@ -210,5 +251,7 @@ def main(kind, quality, directory, url):
 if __name__ == '__main__':
     try:
         main(*sys.argv[1:])
+    except subprocess.TimeoutExpired:
+        sys.exit("ERROR: Browser playback timed out.")
     except (ValueError, OSError, DownloadError, subprocess.CalledProcessError) as exc:
         sys.exit(f'ERROR: {exc}')

@@ -12,11 +12,12 @@ from urllib.parse import urlsplit
 from .links import social_host
 
 
-def command(job, directory, twitter_api=None):
+def command(job, directory, fallback=None):
     host = urlsplit(job['url']).hostname or ''
-    if not social_host(host):
-        return [sys.executable, '-m', 'mediahub.public_download', job['kind'], job['quality'],
+    if not social_host(host) or fallback == 'browser':
+        args = [sys.executable, '-m', 'mediahub.public_download', job['kind'], job['quality'],
                 str(directory.resolve()), job['url']]
+        return args + (['browser'] if fallback == 'browser' else [])
     args = [sys.executable, '-m', 'yt_dlp', '--ignore-config', '--no-playlist',
             '--use-extractors', 'Youtube,TikTok,vm[.]tiktok,Instagram,twitter',
             '--playlist-items', '1', '--no-live-from-start', '--match-filter', '!is_live', '--js-runtimes', 'node',
@@ -26,8 +27,8 @@ def command(job, directory, twitter_api=None):
             '--print', 'before_dl:TITLE:%(title)j',
             '--print', 'after_move:RESULT:%()j', '--no-simulate',
             '-o', str(directory / '%(title).150B [%(id)s].%(ext)s')]
-    if twitter_api:
-        args += ['--extractor-args', f'twitter:api={twitter_api}']
+    if fallback:
+        args += ['--extractor-args', f'twitter:api={fallback}']
     if job['kind'] == 'audio':
         args += ['-f', 'bestaudio/best', '-x', '--audio-format', 'mp3', '--audio-quality', job['quality']+'K']
     else:
@@ -52,8 +53,23 @@ def is_x_url(url):
     return host in ('x.com', 'twitter.com') or host.endswith(('.x.com', '.twitter.com'))
 
 
+def social_source_missing(message):
+    # Match the extractor's error message. URLs and page titles in the rest
+    # of the log must not turn an access or network failure into a retry.
+    errors = [line.lower() for line in message.splitlines() if line.startswith('ERROR:')]
+    return bool(errors) and all(re.search(
+        r': (?:there is no video in this (?:tweet|post)|no video (?:could be )?found'
+        r'|no (?:video )?formats found)[.!]?$', line) for line in errors)
+
+
 def friendly_error(message):
     lower = message.lower()
+    if 'browser playback needs chromium' in lower:
+        return 'Enable browser playback in Termux, then retry this player. See Browser playback below.'
+    if 'browser found no reusable video' in lower:
+        return 'This player offers no reusable file. For public playback, you can import an Android screen recording.'
+    if 'browser playback could not start' in lower or 'session not created' in lower or 'browser playback timed out' in lower:
+        return 'Browser playback could not finish. Check the Chromium setup under Browser playback, then retry.'
     if 'public internet' in lower:
         return 'This link points to a local or private network. Use a public video page.'
     if 'drm' in lower:
@@ -121,18 +137,19 @@ class Worker:
 
         logfile = directory / 'download.log'
         attempts = [None, 'syndication'] if is_x_url(job['url']) else [None]
+        can_browse = social_host(urlsplit(job['url']).hostname or '')
         last_error = None
 
-        for attempt_index, twitter_api in enumerate(attempts):
+        for attempt_index, fallback in enumerate(attempts):
             result = None
             tail = ''
             started = time.monotonic()
             process = None
             with logfile.open('a') as output, logfile.open() as reader:
                 reader.seek(0, os.SEEK_END)
-                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({twitter_api or "public"}) ===\n')
+                output.write(f'\n=== extraction attempt {attempt_index + 1}/{len(attempts)} ({fallback or "public"}) ===\n')
                 output.flush()
-                download_command = command(job, directory, twitter_api) if twitter_api else command(job, directory)
+                download_command = command(job, directory, fallback) if fallback else command(job, directory)
                 process = subprocess.Popen(download_command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
                 try:
                     while True:
@@ -144,6 +161,10 @@ class Worker:
                                     self.store.update(job['id'], progress=progress)
                                 except ValueError:
                                     pass
+                            elif line.startswith('RECORDING:'):
+                                self.store.update(job['id'], progress=-2)
+                            elif line.startswith('BROWSING:'):
+                                self.store.update(job['id'], progress=-1)
                             elif line.startswith('TITLE:'):
                                 self.store.update(job['id'], title=str(json.loads(line[6:])))
                             elif line.startswith('RESULT:'):
@@ -188,8 +209,12 @@ class Worker:
                         return
 
                     last_error = tail[-1200:] or 'Download did not produce a file.'
+                    can_browse = can_browse and fallback != 'browser' and social_source_missing(tail)
                     if attempt_index + 1 == len(attempts):
-                        raise RuntimeError(last_error)
+                        if can_browse:
+                            attempts.append('browser')
+                        else:
+                            raise RuntimeError(last_error)
                 finally:
                     if process and process.poll() is None:
                         os.killpg(process.pid, signal.SIGKILL)
