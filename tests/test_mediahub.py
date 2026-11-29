@@ -118,7 +118,7 @@ def test_command_formats(tmp_path):
     args=command({'url':'https://youtu.be/abcdefghijk','kind':'audio','quality':'192'},tmp_path)
     assert args[args.index('--audio-quality')+1]=='192K'
     assert '--no-playlist' in args and args[-2]=='--'
-    args=command({'url':'x','kind':'video','quality':'1080'},tmp_path)
+    args=command({'url':'https://youtu.be/abcdefghijk','kind':'video','quality':'1080'},tmp_path)
     assert '[height<=1080]' in args[args.index('-f')+1]
 
 

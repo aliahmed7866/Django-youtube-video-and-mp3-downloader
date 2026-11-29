@@ -1,10 +1,10 @@
 # Media Hub
 
-A personal YouTube, TikTok, Instagram and X/Twitter video and MP3 downloader rebuilt for Termux and the AYCF admin hub. Mobile-first, local-only Flask + Waitress interface on **127.0.0.1:8083**, powered by yt-dlp and FFmpeg.
+A personal public video page and MP3 downloader rebuilt for Termux and the AYCF admin hub. Mobile-first, local-only Flask + Waitress interface on **127.0.0.1:8083**, powered by yt-dlp and FFmpeg.
 
 ## Install on your phone
 
-After this rebuild is merged into `master`:
+In Termux:
 
 ```bash
 cd ~
@@ -21,9 +21,13 @@ The installer preserves existing registry entries and backs up the registry befo
 
 ## Everyday use
 
-Paste a YouTube video, Shorts, youtu.be, TikTok video or official TikTok short link; choose MP4 (up to 360/480/720/1080p) or MP3 (128/192/320 kbps). Downloads queue immediately, then run one at a time. Video quality is a ceiling; a lower available MP4 format may be selected. MP3 bitrate does not improve the original source quality.
+Paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. The queue downloads one job at a time. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in the collection.
 
-Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Playlists and live streams are excluded.
+For sites beyond YouTube, TikTok, Instagram and X, Media Hub tries yt-dlp’s site-specific and generic extractors. These can find HTML video players, supported embeds, direct media files and unprotected on-demand HLS/DASH streams. If the extractor finds no video, Media Hub also checks one iframe labelled as a player. On a page with multiple entries Media Hub takes the first. If you want a particular video, share its own player page. A site must expose media the extractor can read anonymously. Login, paywalls, DRM, live broadcasts and some custom players prevent downloading.
+
+For these public pages, Media Hub prefers an available rendition within the quality limit and checks the downloaded media locally. If needed it converts to H.264/AAC MP4 and scales the shorter edge down to the selected ceiling. MP3 needs a source audio track.
+
+Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Each job saves at most one video.
 
 The initial view includes 200 jobs with active downloads always first; Show more history expands this up to 5,000 jobs. Counts cover all stored jobs; search and filters apply to the loaded history. Queued work is processed oldest first. At most 20 active/queued jobs are accepted. Each source stream is limited to 2 GB, and a download times out after two hours; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed partial files remain until their job is removed.
 
@@ -77,7 +81,7 @@ Tests use simulated downloader subprocesses and temporary data; they do not down
 
 Individual public video URLs (`www.tiktok.com/@creator/video/…`) and official short links (`vm.tiktok.com`, `vt.tiktok.com`, `www.tiktok.com/t/…`) use the same queue, MP4 and MP3 options. Tracking parameters are discarded. Profiles, photo slideshows and live streams are excluded. For TikTok portrait video, the quality ceiling uses the shorter edge (for example, 720 × 1280 fits 720p). If TikTok offers no format within the limit, choose a higher quality.
 
-Short links are resolved by yt-dlp in the background. Different short links pointing to the same video are not deduplicated before resolution. The extractor set is restricted to the supported individual-post extractors. Watermark-free output is not guaranteed. Availability depends on TikTok's regional, login and extraction restrictions; no account or cookie handling is added. See [yt-dlp's TikTok extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/tiktok.py). Live TikTok downloads need verification on the phone.
+Short links are resolved by yt-dlp in the background. Different short links pointing to the same video are not deduplicated before resolution. Links to the four social platforms retain their dedicated individual-post extractors. Watermark-free output is not guaranteed. Availability depends on TikTok's regional, login and extraction restrictions; no account or cookie handling is added. See [yt-dlp's TikTok extractor](https://github.com/yt-dlp/yt-dlp/blob/master/yt_dlp/extractor/tiktok.py). Live TikTok downloads need verification on the phone.
 
 ## Instagram, playback and phone sharing
 
@@ -118,7 +122,7 @@ Instagram may publish MP4 video and M4A audio as separate streams. Media Hub now
 
 Paste a public video-post URL from `x.com` or `twitter.com`, including mobile links and shared captions. Tracking parameters are removed and both domains normalize to the same post URL for duplicate detection. A post downloads its first video; a link ending in `/video/2` (or another positive index) preserves that media selection.
 
-MP4 and MP3 use the existing queue, playback, retries and phone sharing. X/Twitter has its own collection filter. MP4 quality uses the shorter-edge ceiling, supports split or combined streams, and accepts silent MP4 clips; silent clips cannot produce MP3 audio. Profiles, search, Spaces, photo links and `t.co` redirects are excluded; copy the original post link. Private or login-restricted posts may fail; no credentials or cookie import is added. Live X extraction still needs verification on the phone.
+MP4 and MP3 use the existing queue, playback, retries and phone sharing. X/Twitter has its own collection filter. MP4 quality uses the shorter-edge ceiling, supports split or combined streams, and accepts silent MP4 clips; silent clips cannot produce MP3 audio. Profiles, search, Spaces, photo links and `t.co` redirects are excluded; copy the original post link. X retries use public endpoints only. Saved X account cookies are not used. Live X extraction still needs verification on the phone.
 
 ## Local video editor
 
