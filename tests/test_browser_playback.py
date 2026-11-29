@@ -18,6 +18,8 @@ import pytest
 from mediahub import browser_probe
 from mediahub.browser_network import dial_public
 from mediahub.worker import command, friendly_error, social_source_missing
+from mediahub.app import create_app
+from mediahub.store import Store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -42,6 +44,31 @@ def test_named_sites_only_retry_missing_source(tmp_path):
     assert args[2] == 'mediahub.public_download' and args[-1] == 'browser'
 
 
+def test_browser_mode_survives_existing_database_and_retry(tmp_path):
+    import sqlite3
+    with sqlite3.connect(tmp_path / 'jobs.sqlite3') as db:
+        db.execute("CREATE TABLE jobs (id TEXT PRIMARY KEY,url TEXT,kind TEXT,quality TEXT,status TEXT,progress REAL DEFAULT 0,title TEXT DEFAULT '',filename TEXT DEFAULT '',error TEXT DEFAULT '',created REAL)")
+        db.execute("INSERT INTO jobs(id,url,kind,quality,status,created) VALUES ('old','https://media.example.org/old','video','720','queued',1)")
+    app = create_app(tmp_path)
+    store = app.extensions['store']
+    assert store.get('old')['mode'] == 'auto'
+    client = app.test_client()
+    client.get('/')
+    with client.session_transaction() as session:
+        headers = {'X-CSRF-Token': session['csrf']}
+    body = {'url':'https://media.example.org/episode','kind':'video','quality':'720','mode':'browser'}
+    response = client.post('/api/jobs', json=body, headers=headers)
+    assert response.status_code == 201 and response.json['mode'] == 'browser'
+    job = response.json
+    assert command(job, tmp_path)[-1] == 'browser'
+    store.update(job['id'], status='failed')
+    retry = client.post(f"/api/jobs/{job['id']}/retry", headers=headers)
+    assert retry.json['mode'] == 'browser'
+    assert Store(tmp_path).get(retry.json['id'])['mode'] == 'browser'
+    body['mode'] = 'invalid'
+    assert client.post('/api/jobs', json=body, headers=headers).status_code == 400
+
+
 @pytest.fixture(scope='module')
 def player_site(tmp_path_factory):
     if not all(browser_probe.browser_tools()):
@@ -64,6 +91,9 @@ def player_site(tmp_path_factory):
                     '-f', 'lavfi', '-i', 'sine=frequency=420', '-t', '1', '-c:v', 'libvpx',
                     '-c:a', 'libvorbis', str(video)], check=True)
     clip = video.read_bytes()
+    advert = root / 'advert.webm'
+    subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-vf', 'scale=64:36',
+                    '-c:v', 'libvpx', '-c:a', 'copy', str(advert)], check=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-c:v', 'libx264', '-c:a', 'aac',
                     '-f', 'hls', '-hls_playlist_type', 'vod', str(root / 'stream.m3u8')], check=True)
     scripts = {
@@ -77,14 +107,34 @@ def player_site(tmp_path_factory):
           m.endOfStream(); v.play();""",
         'manifest': "await (await fetch('/source-list')).text()",
         'drm': "v.dispatchEvent(new Event('encrypted', {bubbles:true}))",
+        'popups': "window.open('/ad-landing'); window.open('/ad-landing'); v.src='/stream'; v.play()",
+        'redirect': "location.href='/ad-landing'; v.src='/stream'; v.play()",
+        'repeated': "window.clicks=(window.clicks||0)+1;window.open('/ad-landing');if(window.clicks<3)return;v.src='/stream';v.play()",
+        'overlay': "v.src='/stream';v.play()",
+        'adframe': "v.src='/stream';v.play()",
+        'cookie': "document.cookie='visitor=public-demo; path=/; secure';v.src='/session-stream';v.play()",
+        'pre_roll': "document.body.classList.add('vjs-ad-playing');v.src='/advert-stream';v.play();setTimeout(()=>{v.src='/stream';document.body.classList.remove('vjs-ad-playing');v.play()},3500)",
+        'skip_ad': "document.body.classList.add('vjs-ad-playing');v.src='/advert-stream';v.play();setTimeout(()=>{const skip=document.createElement('button');skip.textContent='Skip ad';host.append(skip);skip.onclick=e=>{if(!e.isTrusted)return;skip.remove();document.body.classList.remove('vjs-ad-playing');v.src='/stream';v.play()}},5200)",
+        'shadow': "v.remove();const box=host.attachShadow({mode:'open'});box.innerHTML='<video muted controls></video>';box.querySelector('video').src='/stream';box.querySelector('video').play()",
         'locked': "v.src='/stream'",
     }
     hits = []
+    browser_agents = set()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
             hits.append(path)
-            if path == '/gated':
+            if path == '/code/cookie':
+                browser_agents.add(self.headers.get('User-Agent'))
+            if path in ('/gated','/ad-403'):
+                self.send_error(403)
+                return
+            if path == '/initial-redirect':
+                self.send_response(302)
+                self.send_header('Location','/lazy')
+                self.end_headers()
+                return
+            if path == '/session-stream' and ('visitor=public-demo' not in self.headers.get('Cookie','') or '/cookie' not in self.headers.get('Referer','') or self.headers.get('User-Agent') not in browser_agents):
                 self.send_error(403)
                 return
             if path == '/source-list':
@@ -93,6 +143,18 @@ def player_site(tmp_path_factory):
             elif path == '/stream0.ts':
                 body = (root / 'stream0.ts').read_bytes()
                 mime = 'video/mp2t'
+            elif path == '/servers':
+                body=b'<title>Episode</title><button data-server id=s>Server 2</button><iframe id=f src="/empty-player"></iframe><script src="/servers.js"></script>'
+                mime='text/html'
+            elif path == '/servers.js':
+                body=b"s.onclick=()=>{f.src='/lazy';s.setAttribute('aria-selected','true')}"
+                mime='application/javascript'
+            elif path == '/empty-player':
+                body=b'<title>Empty</title><p>Try another server</p>'
+                mime='text/html'
+            elif path == '/nested':
+                body=b'<title>Episode</title><iframe src="/embed"></iframe>'
+                mime='text/html'
             elif path == '/embed':
                 body = b'<title>Lecture</title><script src="/frame.js"></script>'
                 mime = 'text/html'
@@ -102,16 +164,18 @@ def player_site(tmp_path_factory):
             elif path.lstrip('/') in scripts:
                 mode = path.lstrip('/')
                 lock = '<input type=password>' if mode == 'locked' else ''
-                body = (f'<title>{mode} clip</title>{lock}<button id=p>Play video</button>'
+                overlay = '<div class="ad-overlay" style="position:fixed;inset:0;z-index:999;background:transparent" onclick="location.href=&quot;/ad-landing&quot;"></div>' if mode == 'overlay' else ''
+                banner = '<iframe title="Advertisement" src="/ad-403"></iframe>' if mode == 'adframe' else ''
+                body = (f'<title>{mode} clip</title>{lock}{overlay}{banner}<button id=p>Play video</button>'
                         f'<div id=host></div><script src="/code/{mode}"></script>').encode()
                 mime = 'text/html'
             elif path.startswith('/code/'):
                 body = ("p.onclick=async e=>{if(!e.isTrusted)return; const v=document.createElement('video');"
                         "host.append(v);v.muted=true;" + scripts[path.split('/')[-1]] + '}').encode()
                 mime = 'application/javascript'
-            elif path in ('/stream', '/bytes'):
-                body = clip
-                mime = 'video/webm' if path == '/stream' else 'application/octet-stream'
+            elif path in ('/stream', '/bytes', '/session-stream', '/advert-stream'):
+                body = advert.read_bytes() if path == '/advert-stream' else clip
+                mime = 'application/octet-stream' if path == '/bytes' else 'video/webm'
             else:
                 self.send_error(404)
                 return
@@ -122,10 +186,18 @@ def player_site(tmp_path_factory):
             self.wfile.write(body)
         def log_message(self, *args):
             pass
-    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     tls.load_cert_chain(str(cert), str(key))
-    server.socket = tls.wrap_socket(server.socket, server_side=True)
+    class Server(ThreadingHTTPServer):
+        def get_request(self):
+            conn, address = super().get_request()
+            conn.settimeout(2)
+            try:
+                return tls.wrap_socket(conn, server_side=True), address
+            except OSError:
+                conn.close()
+                raise
+    server = Server(('127.0.0.1', 0), Handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     # Only the public fixture hostname is routed locally in test subprocesses.
@@ -156,7 +228,8 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
         thread.join()
 
 
-@pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated'])
+@pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
+                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
@@ -166,7 +239,7 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     if mode == 'gated':
         assert result.returncode and 'BROWSING:' not in result.stdout
         return
-    assert 'BROWSING:' in result.stdout, result.stderr
+    assert 'BROWSING:' in result.stdout, (result.stderr,hits)
     if mode in ('locked', 'drm'):
         reason = 'subscription' if mode == 'locked' else 'DRM'
         assert result.returncode and reason in result.stderr
@@ -184,6 +257,11 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
                                        '-ar', '8000', '-f', 's16le', '-'])
         samples = array.array('h', pcm)
         assert len(samples) >= 7000 and max(samples) > 500
-    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts'}
+    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream'}
     assert expected.get(mode, '/stream') in hits
+    if mode in ('popups','redirect','repeated','overlay'):
+        assert '/ad-landing' not in hits
+    if mode in ('pre_roll', 'skip_ad'):
+        assert '/advert-stream' in hits and '/stream' in hits
+        assert next(s for s in json.loads(probe)['streams'] if s['codec_type'] == 'video')['width'] == 128
     assert not list(tmp_path.glob('tmp*'))

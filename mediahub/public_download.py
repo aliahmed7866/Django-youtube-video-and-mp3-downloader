@@ -83,7 +83,7 @@ def check_connect(address):
         raise PermissionError('Only public Internet destinations can be downloaded.')
 
 
-def fetch(url, kind, quality, scratch, referer=None):
+def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None):
     last_percent = None
 
     def progress(event):
@@ -114,8 +114,12 @@ def fetch(url, kind, quality, scratch, referer=None):
         'max_filesize': MAX_BYTES, 'progress_hooks': [progress],
         'ffmpeg_location': str(scratch),  # No external tools in the fetch phase.
     }
+    if cookies:
+        opts['cookiefile'] = str(cookies)
     if referer:
         opts['http_headers'] = {'Referer': public_page(referer)}
+    if user_agent:
+        opts.setdefault('http_headers', {})['User-Agent'] = user_agent
     with PublicYoutubeDL(opts) as ydl:
         ydl.add_info_extractor(PageExtractor())
         info = ydl.extract_info(url, download=False)
@@ -187,7 +191,7 @@ def browser_result(url, scratch):
     with subprocess.Popen([sys.executable, '-m', 'mediahub.browser_probe', url, str(scratch)],
                           stdout=subprocess.PIPE, text=True) as process:
         try:
-            output, _ = process.communicate(timeout=365)
+            output, _ = process.communicate(timeout=410)
         except subprocess.TimeoutExpired:
             process.terminate()
             try:
@@ -234,7 +238,8 @@ def main(kind, quality, directory, url, mode='extract'):
                 title, paths = result['title'] or 'Video', [scratch / 'browser-media']
             else:
                 candidate = public_page(result['source'])
-                title, paths = fetch(candidate, kind, quality, scratch, result['referer'])
+                title, paths = fetch(candidate, kind, quality, scratch, result['referer'],
+                                     scratch / 'browser-cookies.txt', result.get('user_agent'))
                 title = result['title'] or title
             print('TITLE:' + json.dumps(title), flush=True)
         fetching = False

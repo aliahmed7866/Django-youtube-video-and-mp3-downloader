@@ -178,7 +178,7 @@ $('#download-form').addEventListener('submit', async event => {
   event.preventDefault(); $('#submit').disabled = true;
   const submitted = $('#url').value;
   try {
-    await api('/api/jobs', 'POST', {url: submitted, kind: $('input[name=kind]:checked').value, quality: $('#quality').value});
+    await api('/api/jobs', 'POST', {url: submitted, kind: $('input[name=kind]:checked').value, quality: $('#quality').value, mode: $('#browser-mode').checked ? 'browser' : 'auto'});
     savePreferences(); if ($('#url').value === submitted) $('#url').value = '';
     message('Added to your download queue.');
     if (refreshPromise) await refreshPromise;

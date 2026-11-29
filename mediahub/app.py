@@ -184,7 +184,7 @@ def create_app(data_dir=None):
             choices = {'video': {'360', '480', '720', '1080'}, 'audio': {'128', '192', '320'}}
             if kind not in choices or quality not in choices[kind]:
                 raise ValueError('Choose a valid format and quality.')
-            return jsonify(store.add(url, kind, quality)), 201
+            return jsonify(store.add(url, kind, quality, body.get('mode', 'auto'))), 201
         except (ValueError, TypeError) as exc:
             return jsonify(error=str(exc)), 400
 
@@ -204,7 +204,7 @@ def create_app(data_dir=None):
         if job['status'] not in ('failed', 'cancelled'):
             return jsonify(error='Only failed or cancelled downloads can be retried.'), 409
         try:
-            return jsonify(store.add(job['url'], job['kind'], job['quality'])), 201
+            return jsonify(store.add(job['url'], job['kind'], job['quality'], job['mode'])), 201
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
 
