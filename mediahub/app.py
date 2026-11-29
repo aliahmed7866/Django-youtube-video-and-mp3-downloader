@@ -10,6 +10,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_file, se
 from .store import Store
 from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
+from .browser_probe import browser_tools
 
 
 def youtube_url(raw):
@@ -118,7 +119,7 @@ def create_app(data_dir=None):
                 shared_url = extract_shared_link(shared, media_url)
             except ValueError as exc:
                 shared_error = str(exc)
-        return render_template('index.html', csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
+        return render_template('index.html', browser_ready=all(browser_tools()), csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
 
     @app.get('/manifest.webmanifest')
     def manifest():
@@ -151,7 +152,7 @@ def create_app(data_dir=None):
         return jsonify(ok=healthy, service='mediahub', database='ready',
                        worker='running' if downloading else 'stopped',
                        editor_worker='running' if editing else 'stopped',
-                       ffmpeg=bool(shutil.which('ffmpeg')), node=bool(shutil.which('node'))), 200 if healthy else 503
+                       browser_playback=all(browser_tools()), ffmpeg=bool(shutil.which('ffmpeg')), node=bool(shutil.which('node'))), 200 if healthy else 503
 
     @app.get('/api/jobs')
     def jobs():

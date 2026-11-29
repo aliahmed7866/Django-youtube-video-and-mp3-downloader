@@ -1,0 +1,167 @@
+import array
+import json
+import os
+import shutil
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+from mediahub import browser_probe
+from mediahub.browser_network import dial_public
+from mediahub.worker import command, friendly_error, social_source_missing
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_browser_requires_public_network_addresses():
+    with pytest.raises(OSError, match='Private network'):
+        dial_public('127.0.0.1', 80)
+
+
+def test_missing_browser_reports_setup(tmp_path, monkeypatch):
+    monkeypatch.setattr(browser_probe, 'browser_tools', lambda: (None, None))
+    with pytest.raises(ValueError) as err:
+        browser_probe.probe('https://media.example.org/watch', tmp_path)
+    assert 'Enable browser playback in Termux' in friendly_error(str(err.value))
+
+
+def test_named_sites_only_retry_missing_source(tmp_path):
+    assert social_source_missing('ERROR: [twitter] 123: There is no video in this tweet')
+    assert not social_source_missing('ERROR: [twitter] 123: Sign in to see this post')
+    assert not social_source_missing('ERROR: HTTP Error 403: Forbidden')
+    args = command({'kind': 'audio', 'quality': '128', 'url': 'https://x.com/i/web/status/123'}, tmp_path, 'browser')
+    assert args[2] == 'mediahub.public_download' and args[-1] == 'browser'
+
+
+@pytest.fixture(scope='module')
+def player_site(tmp_path_factory):
+    if not all(browser_probe.browser_tools()):
+        pytest.skip('Matching Chromium and ChromeDriver required for playback integration')
+    root = tmp_path_factory.mktemp('players')
+    video = root / 'v.webm'
+    subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=128x72:r=8',
+                    '-f', 'lavfi', '-i', 'sine=frequency=420', '-t', '1', '-c:v', 'libvpx',
+                    '-c:a', 'libvorbis', str(video)], check=True)
+    clip = video.read_bytes()
+    subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-c:v', 'libx264', '-c:a', 'aac',
+                    '-f', 'hls', '-hls_playlist_type', 'vod', str(root / 'stream.m3u8')], check=True)
+    scripts = {
+        'lazy': "v.src='/stream'; v.play()",
+        'blob': "v.src=URL.createObjectURL(await (await fetch('/bytes')).blob()); v.play()",
+        'record': """const m=new MediaSource();v.src=URL.createObjectURL(m);
+          await new Promise(r=>m.addEventListener('sourceopen',r,{once:true}));
+          const b=m.addSourceBuffer('video/webm; codecs="vp8,vorbis"');
+          const data=await (await fetch('/bytes')).arrayBuffer();
+          b.appendBuffer(data); await new Promise(r=>b.addEventListener('updateend',r,{once:true}));
+          m.endOfStream(); v.play();""",
+        'manifest': "await (await fetch('/source-list')).text()",
+        'drm': "v.dispatchEvent(new Event('encrypted', {bubbles:true}))",
+        'locked': "v.src='/stream'",
+    }
+    hits = []
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            hits.append(path)
+            if path == '/gated':
+                self.send_error(403)
+                return
+            if path == '/source-list':
+                body = (root / 'stream.m3u8').read_bytes()
+                mime = 'application/vnd.apple.mpegurl'
+            elif path == '/stream0.ts':
+                body = (root / 'stream0.ts').read_bytes()
+                mime = 'video/mp2t'
+            elif path == '/embed':
+                body = b'<title>Lecture</title><script src="/frame.js"></script>'
+                mime = 'text/html'
+            elif path == '/frame.js':
+                body = b"addEventListener('load',()=>{const f=document.createElement('iframe');f.src='/lazy';document.body.append(f)})"
+                mime = 'application/javascript'
+            elif path.lstrip('/') in scripts:
+                mode = path.lstrip('/')
+                lock = '<input type=password>' if mode == 'locked' else ''
+                body = (f'<title>{mode} clip</title>{lock}<button id=p>Play video</button>'
+                        f'<div id=host></div><script src="/code/{mode}"></script>').encode()
+                mime = 'text/html'
+            elif path.startswith('/code/'):
+                body = ("p.onclick=async e=>{if(!e.isTrusted)return; const v=document.createElement('video');"
+                        "host.append(v);v.muted=true;" + scripts[path.split('/')[-1]] + '}').encode()
+                mime = 'application/javascript'
+            elif path in ('/stream', '/bytes'):
+                body = clip
+                mime = 'video/webm' if path == '/stream' else 'application/octet-stream'
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header('Content-Type', mime)
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    # Only the public fixture hostname is routed locally in test subprocesses.
+    (root / 'sitecustomize.py').write_text("""
+import os,socket,sys
+from mediahub import browser_network, public_download
+port = int(os.environ['MEDIAHUB_FIXTURE_PORT'])
+orig = socket.getaddrinfo
+def lookup(host, remote_port, *args, **kwargs):
+    if host == 'media.example.org':
+        return orig('127.0.0.1', port, *args, **kwargs)
+    return orig(host, remote_port, *args, **kwargs)
+socket.getaddrinfo = lookup
+guard = public_download.check_connect
+public_download.check_connect = lambda addr: None if addr[:2] == ('127.0.0.1', port) else guard(addr)
+dial = browser_network.dial_public
+browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0.1',port)) if host == 'media.example.org' else dial(host,p)
+""")
+    try:
+        yield {**os.environ, 'PYTHONPATH': os.pathsep.join([str(root), str(ROOT)]),
+               'MEDIAHUB_FIXTURE_PORT': str(server.server_port)}, hits
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated'])
+def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable, '-c', 'import sys; from mediahub.public_download import main; main(*sys.argv[1:])', 'video', '360',
+                             str(tmp_path), f'http://media.example.org/{mode}'],
+                            env=env, capture_output=True, text=True, timeout=80)
+    if mode == 'gated':
+        assert result.returncode and 'BROWSING:' not in result.stdout
+        return
+    assert 'BROWSING:' in result.stdout, result.stderr
+    if mode in ('locked', 'drm'):
+        reason = 'subscription' if mode == 'locked' else 'DRM'
+        assert result.returncode and reason in result.stderr
+        assert '/stream' not in hits
+        assert not list(tmp_path.glob('*.mp4'))
+        return
+    assert result.returncode == 0, result.stderr
+    saved = next(tmp_path.glob('*.mp4'))
+    probe = subprocess.check_output(['ffprobe', '-v', 'error', '-of', 'json', '-show_streams', str(saved)])
+    codecs = {stream['codec_name'] for stream in json.loads(probe)['streams']}
+    assert codecs == {'h264', 'aac'}
+    if mode == 'record':
+        assert 'RECORDING:' in result.stderr
+        pcm = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(saved), '-vn', '-ac', '1',
+                                       '-ar', '8000', '-f', 's16le', '-'])
+        samples = array.array('h', pcm)
+        assert len(samples) >= 7000 and max(samples) > 500
+    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts'}
+    assert expected.get(mode, '/stream') in hits
+    assert not list(tmp_path.glob('tmp*'))

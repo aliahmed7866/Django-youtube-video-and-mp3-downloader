@@ -102,15 +102,26 @@ function render() {
     content.append(node('span', source(job.url), 'source-badge'), node('h3', job.title || job.url), node('p',
       `${job.kind === 'audio' ? 'MP3' : 'MP4'} · ${job.quality}${job.kind === 'audio' ? ' kbps' : 'p max'} · ${new Date(job.created * 1000).toLocaleDateString()}`));
     const statuses = {complete: 'Ready to play or save', processing: 'Finishing your file…', queued: paused ? 'Waiting · Queue paused' : 'Waiting in queue', cancelling: 'Cancelling…', cancelled: 'Cancelled', failed: 'Needs attention'};
-    content.append(node('p', job.status === 'downloading' ? `Downloading · ${Math.round(job.progress)}%` : statuses[job.status] || job.status, 'status'));
+    let transfer = `Downloading · ${Math.round(job.progress)}%`;
+    if (job.progress === -1) transfer = 'Looking for video in the browser…';
+    if (job.progress === -2) transfer = 'Recording playback in real time…';
+    content.append(node('p', job.status === 'downloading' ? transfer : statuses[job.status] || job.status, 'status'));
     if (active(job) && job.status !== 'queued') {
       const progress = document.createElement('progress'); progress.max = 100;
-      if (job.status === 'downloading') progress.value = job.progress;
+      if (job.status === 'downloading' && job.progress >= 0) progress.value = job.progress;
       progress.setAttribute('aria-label', 'Download progress'); content.append(progress);
     }
     if (job.error) content.append(node('p', job.error));
     card.append(content);
     const actions = node('div', '', 'actions');
+    if (job.status === 'failed' && job.error?.includes('screen recording')) {
+      const add = node('a', 'Import recording'); add.href = '/editor#import-title'; actions.append(add);
+    }
+    if (job.status === 'failed' && job.error?.includes('rowser playback')) {
+      const setup = node('a', 'Browser playback help'); setup.href = '#browser-playback';
+      setup.onclick = () => { $('#browser-playback').open = true; };
+      actions.append(setup);
+    }
     if (job.status === 'complete') {
       const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play'); play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job); actions.append(play);
       const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; actions.append(save);
