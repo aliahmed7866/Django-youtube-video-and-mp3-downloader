@@ -1,0 +1,128 @@
+'use strict';
+let animeJob = null, animePoll = 0, animeProviders = [], animeBusy = false, animeOpening = false;
+let animeRenderKey='';
+const animeChoices=new Map();
+function animePreferences() {
+  try { localStorage.setItem('mediahub-anime', JSON.stringify({query:$('#anime-query').value,
+    language:$('#anime-language').value,unknown:$('#anime-unknown').checked,job:animeJob?.id})); } catch {}
+}
+function animeLink(url, label) {
+  const link=node('a',label);link.href=url;link.target='_blank';link.rel='noopener noreferrer';return link;
+}
+function renderAnime() {
+  if (!animeJob) return;
+  const language=$('#anime-language').value, unknown=$('#anime-unknown').checked;
+  const key=JSON.stringify([animeJob,language,unknown,animeOpening]);
+  if(key===animeRenderKey)return;animeRenderKey=key;
+  const visible=(animeJob.groups||[]).map(group=>({...group,versions:group.versions.filter(v=>
+    language==='all'||v.languages.includes(language)||(!v.languages.length&&unknown))})).filter(g=>g.versions.length);
+  const finished=animeJob.sources.filter(s=>['ok','partial','empty','error'].includes(s.status)).length;
+  const failed=animeJob.sources.filter(s=>s.status==='error').length;
+  $('#anime-status').textContent=`“${animeJob.query}” · ${visible.length} matching title(s) · ${finished}/${animeJob.sources.length} sources checked`+
+    (animeJob.cancelled?' · Cancelled':animeJob.done?' · Finished':' · Searching…')+
+    (failed?` · ${failed} source(s) unavailable`:'')+(animeJob.cached?' · Cached for up to 10 minutes':'')+
+    (animeJob.notice?' · '+animeJob.notice:'');
+  $('#anime-results').setAttribute('aria-busy',String(!animeJob.done));
+  $('#anime-source-status').replaceChildren();
+  for (const entry of animeJob.sources) {
+    const row=node('div','','anime-source-state');
+    row.append(node('strong',entry.name),node('span',['ok','partial'].includes(entry.status)?`${entry.results.length} result(s)${entry.status==='partial'?' · partial':''}`:entry.status));
+    if(entry.message)row.append(node('span',entry.message,'hint'));
+    row.append(animeLink(entry.url,'Open search ↗'));$('#anime-source-status').append(row);
+  }
+  $('#anime-results').replaceChildren();
+  for (const group of visible) {
+    const card=node('article','','anime-card');card.append(node('h3',group.title));
+    for (const version of group.versions) {
+      const row=node('div','','anime-version');
+      row.append(node('strong',version.source_name),node('span',version.languages.length?version.languages.map(v=>v==='sub'?'Sub':'Dub').join(' + '):'Language unknown','anime-language'));
+      const choice=document.createElement('select');choice.setAttribute('aria-label',`Language for ${group.title} on ${version.source_name}`);
+      const choices=version.languages.length?version.languages:['all'];
+      for (const value of choices) {const option=node('option',value==='all'?'Review language':value==='sub'?'Sub':'Dub');option.value=value;choice.append(option);}
+      const choiceKey=version.source_id+version.url;
+      if(choices.includes(animeChoices.get(choiceKey)))choice.value=animeChoices.get(choiceKey);
+      if(choices.includes(language)){choice.value=language;choice.disabled=true;}
+      choice.onchange=()=>animeChoices.set(choiceKey,choice.value);
+      if(choices.length>1)row.append(choice);
+      const button=node('button','Find episodes','secondary');button.type='button';button.disabled=animeOpening;
+      button.onclick=async()=>{
+        if(animeOpening)return;animeOpening=true;
+        for(const b of document.querySelectorAll('#anime-results button'))b.disabled=true;
+        try{await animeEpisodes(version.url,group.title,choice.value);}finally{animeOpening=false;animeRenderKey='';renderAnime();}
+      };
+      row.append(button,animeLink(version.url,'Open source ↗'));card.append(row);
+    }
+    $('#anime-results').append(card);
+  }
+  if(animeJob.done&&!visible.length)$('#anime-results').append(node('p',failed===animeJob.sources.length?
+    'The enabled sources could not be searched. Check their status above, edit a source address, or try again.':
+    'No matches with these language choices. Try another title spelling, include unlabelled results, or enable another source.','hint'));
+  $('#anime-refresh').hidden=!animeJob.done;
+}
+function animeRunning(value) {
+  animeBusy=value;$('#anime-submit').disabled=$('#anime-refresh').disabled=value;$('#anime-cancel').hidden=!value;
+}
+async function pollAnime(id, sequence) {
+  try {
+    const value=await api(`/api/anime/search/${id}`);
+    if(sequence!==animePoll)return;
+    animeJob=value;animeRunning(!value.done);renderAnime();animePreferences();
+    if(!value.done)setTimeout(()=>pollAnime(id,sequence),1000);
+  }catch(error){if(sequence===animePoll){animeRunning(false);$('#anime-status').textContent=error.message;
+    $('#anime-cancel').hidden=!animeJob||animeJob.done;$('#anime-refresh').hidden=false;}}
+}
+async function searchAnime(fresh=false) {
+  if(animeBusy)return;const sequence=++animePoll;animeRunning(true);$('#anime-cancel').hidden=true;animeChoices.clear();$('#anime-status').textContent='Starting source searches…';
+  try{animeJob=await api('/api/anime/search','POST',{query:$('#anime-query').value,fresh});
+    renderAnime();animePreferences();await pollAnime(animeJob.id,sequence);
+  }catch(error){animeRunning(false);$('#anime-status').textContent=error.message;}
+}
+$('#anime-form').onsubmit=event=>{event.preventDefault();searchAnime();};
+$('#anime-refresh').onclick=()=>searchAnime(true);
+$('#anime-cancel').onclick=async()=>{
+  if(!animeJob)return;$('#anime-cancel').disabled=true;
+  try{await api(`/api/anime/search/${animeJob.id}/cancel`,'POST',{});$('#anime-status').textContent='Stopping source searches…';pollAnime(animeJob.id,++animePoll);}
+  catch(error){$('#anime-status').textContent=error.message;}finally{$('#anime-cancel').disabled=false;}
+};
+for(const id of ['#anime-language','#anime-unknown'])$(id).onchange=()=>{animePreferences();renderAnime();};
+
+function clearAnimeSource(){ $('#anime-source-form').reset();$('#anime-source-id').value=''; }
+$('#anime-source-reset').onclick=clearAnimeSource;
+async function loadAnimeSources() {
+  try {
+    animeProviders=(await api('/api/anime/sources')).sources;
+    $('#anime-source-count').textContent=`· ${animeProviders.filter(s=>s.enabled).length} enabled`;
+    $('#anime-providers').replaceChildren();
+    for(const entry of animeProviders) {
+      const row=node('div','','source-row'),label=node('label','','choice'),check=document.createElement('input');
+      check.type='checkbox';check.checked=entry.enabled;label.append(check,node('span',entry.name));
+      check.onchange=async()=>{check.disabled=true;try{await api(`/api/anime/sources/${entry.id}`,'PUT',{...entry,enabled:check.checked});await loadAnimeSources();}
+        catch(error){check.checked=entry.enabled;$('#anime-provider-message').textContent=error.message;}finally{check.disabled=false;}};
+      const edit=node('button','Edit','secondary');edit.type='button';edit.onclick=()=>{
+        $('#anime-source-id').value=entry.id;$('#anime-source-name').value=entry.name;$('#anime-source-url').value=entry.search_url;
+        $('#anime-source-profile').value=entry.profile;$('#anime-source-enabled').checked=entry.enabled;$('#anime-source-name').focus();
+      };
+      const remove=node('button','Remove','secondary');remove.type='button';remove.onclick=async()=>{
+        try{await api(`/api/anime/sources/${entry.id}`,'DELETE');await loadAnimeSources();}catch(error){$('#anime-provider-message').textContent=error.message;}
+      };
+      row.append(label,edit,remove);$('#anime-providers').append(row);
+    }
+  }catch(error){$('#anime-provider-message').textContent=error.message;}
+}
+$('#anime-source-form').onsubmit=async event=>{
+  event.preventDefault();const button=event.submitter;button.disabled=true;
+  const id=$('#anime-source-id').value;
+  try{await api('/api/anime/sources'+(id?'/'+id:''),id?'PUT':'POST',{
+    name:$('#anime-source-name').value,search_url:$('#anime-source-url').value,
+    profile:$('#anime-source-profile').value,enabled:$('#anime-source-enabled').checked});
+    clearAnimeSource();$('#anime-provider-message').textContent='Source saved. Your next search will use these settings.';await loadAnimeSources();
+  }catch(error){$('#anime-provider-message').textContent=error.message;}finally{button.disabled=false;}
+};
+try {
+  const saved=JSON.parse(localStorage.getItem('mediahub-anime')||'{}');
+  $('#anime-query').value=typeof saved.query==='string'?saved.query:'';
+  if(['all','sub','dub'].includes(saved.language))$('#anime-language').value=saved.language;
+  $('#anime-unknown').checked=saved.unknown===true;
+  if(/^[a-f0-9]{32}$/.test(saved.job||''))pollAnime(saved.job,++animePoll);
+}catch{}
+loadAnimeSources();

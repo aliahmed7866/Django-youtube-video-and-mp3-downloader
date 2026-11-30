@@ -60,6 +60,33 @@ The initial view includes 200 jobs with active downloads always first; Show more
 
 Pause queue stops upcoming downloads while allowing the current download to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
 
+## Anime search
+
+The home screen now starts with **Anime search**. Enter a title to search every enabled source,
+then filter by **Sub** or **Dub**. Results appear as each source finishes. Matching written titles
+are grouped with separate source/language choices; different seasons and alternate names are
+not guessed to be the same show. Unlabelled results stay **Language unknown**.
+
+Choose **Find episodes** on a result to open the existing series preview. A known language
+choice filters the episode links to that language; unknown links are excluded from strict Sub/Dub
+selections. Review the list, choose individual episodes or a range, then queue them. This handoff
+selects MP4 and browser playback, retaining your saved video-quality preference. **Open source**
+and **Open search** are available if a site needs manual inspection.
+
+**Search sources** starts with editable AnimePahe.ch, AllManga and Miruro entries. Enable, disable,
+edit or remove them, or add a compatible source using a search address containing `{query}`.
+These are configured search targets, not a promise that every site is available or every player
+can download. Failed and verification-blocked sources are shown separately from empty results.
+AllManga searches its public Sub and Dub catalogs separately and keeps partial results.
+
+Two sources run at a time, with a 70-second limit per source and a 210-second overall limit.
+Cancel stops the active searches. Successful complete searches are cached for ten minutes;
+**Search again** refreshes them. Settings persist across restarts; the recent search and language
+filter are remembered in this browser. Up to twelve sources can be configured. Search reads
+the first results page (up to 40 matches per catalog); refine the query for more results.
+The latest three source logs are included in **Check setup / get log**. See
+[search compatibility and verification](docs/ANIME_SEARCH.md) for current evidence and limits.
+
 ## Series queues and changing sources
 
 Update the existing Termux installation:
@@ -78,7 +105,7 @@ Refresh Media Hub, then expand **Download a series or several episodes**.
 
 A failed episode does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled episode replaces its page and requeues it in the same series position. Pause affects upcoming episodes; the current download finishes. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same episode.
 
-Use **My sources & player compatibility** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. Domains and providers change, so bookmarks are user-managed. There is no automatic cross-site title/episode matching.
+Use **My sources & player compatibility** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. These bookmarks are separate from the searchable providers in **Search sources**. Search groups matching written titles, but it does not assume episodes on different sites are equivalent or automatically assign them as backups.
 
 **Find episodes** is limited to links on the loaded page with episode labels or recognizable episode-list markup, including open shadow roots. It does not guess hidden API URLs, follow pagination, choose a season, or import buttons without links. Import further pages separately or paste their links. The search has a 75-second outer limit, and its log is included in **Check setup / get log**. This release queues existing episodes; it does not schedule checks for future releases.
 

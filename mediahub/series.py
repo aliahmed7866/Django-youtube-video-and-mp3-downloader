@@ -61,9 +61,9 @@ def entries_from(value, validate):
     return entries
 
 
-def discover_page(url, root):
+def discover_page(url, root, language='all'):
     with tempfile.TemporaryDirectory(dir=root) as tmp, (root/'series-discovery.log').open('w') as log:
-        with subprocess.Popen([sys.executable,'-m','mediahub.series_discover',url,tmp], stdout=subprocess.PIPE,
+        with subprocess.Popen([sys.executable,'-m','mediahub.series_discover',url,tmp,language], stdout=subprocess.PIPE,
                               stderr=log, text=True, start_new_session=True) as process:
             try:
                 stdout, _ = process.communicate(timeout=75)
@@ -166,9 +166,13 @@ def install_series(app, store, validate):
         try:
             data = body()
             url = validate(data.get('url'))
-            result = discover_page(url, store.root)
+            language = data.get('language','all')
+            if language not in ('all','sub','dub'):
+                raise ValueError('Choose all languages, sub or dub.')
+            result = discover_page(url, store.root, language)
             return jsonify(entries=entries_from(result['entries'], validate), name=result.get('title',''),
-                           token=uuid.uuid4().hex, notice='Only links listed on this page are included. Review the season and sub/dub. Import other pages separately.' +
+                           token=uuid.uuid4().hex, notice=(f'Showing explicitly labelled {language} episodes. ' if language != 'all' else '') +
+                           'Only links listed on this page are included. Review the season and sub/dub. Import other pages separately.' +
                            (' The list was limited to 500 episodes.' if result.get('truncated') else ''))
         except (ValueError, TypeError, OSError) as exc:
             return bad(exc)

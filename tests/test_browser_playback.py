@@ -11,7 +11,7 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -284,6 +284,20 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
+            elif path=='/anime-not-found':
+                self.send_response(404);self.end_headers();self.wfile.write(b'<main>Not Found</main>');return
+            elif path in ('/anime-search','/anime-form','/anime-partial'):
+                params = parse_qs(urlsplit(self.path).query)
+                if path=='/anime-partial' and params.get('tr')==['dub']:
+                    self.send_response(403);self.end_headers();self.wfile.write(b'Forbidden');return
+                if path == '/anime-form' and params.get('q') != ['Demo']:
+                    body = b'<main><form action="/anime-form"><input type="search" name="q" placeholder="Search anime"></form></main>'
+                else:
+                    track = params.get('tr',['sub'])[0]
+                    body = ('<main><div class="postbody"><div class="listupd"><article class="bs">'
+                            f'<a href="/series/demo-{track}" title="Demo"><span>{track}</span></a>'
+                            '</article></div></div></main>').encode()
+                mime='text/html'
             elif path == '/series-catalog':
                 body = b'''<title>Demo Season 1</title><div class="episode-list">
                   <a href="/ep-10">Episode 10</a><a href="/ep-2">2</a><a href="/ep-1">Episode 1</a>
@@ -533,6 +547,22 @@ def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_pat
     entries = json.loads(result.stdout)['entries']
     assert [entry['number'] for entry in entries] == [1,2,2.5,10]
     assert '/ad-landing' not in hits and not any(path.startswith('/ep-') for path in hits)
+
+
+@pytest.mark.parametrize('profile,path', [('wordpress','anime-search'),('allmanga','anime-search'),('generic','anime-form'),('allmanga','anime-partial'),('generic','anime-not-found')])
+def test_anime_search_browser_process_and_language_catalogs(profile,path,player_site,tmp_path):
+    env,hits=player_site;hits.clear()
+    result=subprocess.run([sys.executable,'-m','mediahub.anime_probe',f'https://media.example.org/{path}?query=Demo',
+                           profile,'Demo',str(tmp_path)],env=env,capture_output=True,text=True,timeout=35)
+    if path=='anime-not-found':
+        assert result.returncode and 'HTTP 404' in json.loads(result.stdout)['error']
+        return
+    assert result.returncode==0,result.stderr
+    data=json.loads(result.stdout)
+    assert [r['languages'] for r in data['results']]==([['sub'],['dub']] if profile=='allmanga' and path!='anime-partial' else [['sub']])
+    if path=='anime-partial':assert '403' in data['notice']
+    assert not any(path.startswith('/series/') for path in hits)
+    if profile=='generic':assert 'Submitted the visible site search field' in result.stderr
 
 
 @pytest.mark.parametrize('page', ['transfer-403', 'transfer-403-refused', 'transfer-401', 'transfer-402'])

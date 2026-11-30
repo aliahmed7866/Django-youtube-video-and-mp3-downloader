@@ -1,0 +1,26 @@
+<section id="anime-search" class="composer anime-search" aria-labelledby="anime-title">
+  <div class="section-label"><span class="step">DISCOVER</span><h2 id="anime-title">Find your next anime</h2></div>
+  <form id="anime-form">
+    <label for="anime-query">Anime title</label>
+    <div class="url-row"><input id="anime-query" type="search" required minlength="2" maxlength="120" placeholder="Search a title across your sources…" autocomplete="off"><button id="anime-submit" class="primary" type="submit">Search anime</button><button id="anime-cancel" class="secondary" type="button" hidden>Cancel</button></div>
+    <div class="anime-options"><label for="anime-language">Language</label><select id="anime-language"><option value="all">Any language</option><option value="sub">Sub</option><option value="dub">Dub</option></select>
+      <label class="choice"><input id="anime-unknown" type="checkbox"> Include unlabelled with filter</label><button id="anime-refresh" class="secondary" type="button" hidden>Search again</button></div>
+  </form>
+  <p class="hint">Searches every enabled source below. Availability and language labels come from each site. Matching titles are grouped; seasons and differently named titles stay separate.</p>
+  <details id="anime-source-settings"><summary>Search sources <span id="anime-source-count"></span></summary>
+    <p class="hint">Enable the sites you want checked. Edit a source when its domain changes. Search results do not guarantee that every episode can play or download.</p>
+    <div id="anime-providers"></div>
+    <form id="anime-source-form">
+      <input id="anime-source-id" type="hidden">
+      <label for="anime-source-name">Source name</label><input id="anime-source-name" required maxlength="80" placeholder="My anime source">
+      <label for="anime-source-url">Search address</label><input id="anime-source-url" type="text" required maxlength="2000" placeholder="https://example.org/search?q={query}" spellcheck="false">
+      <p class="hint">Search on the site, copy its results-page address, and replace the title with <code>{query}</code>. Supported result links include /series/, /anime/, /info/ and /bangumi/ pages.</p>
+      <label for="anime-source-profile">Page layout</label><select id="anime-source-profile"><option value="generic">Auto detect</option><option value="wordpress">AnimePahe.ch / WordPress cards</option><option value="allmanga">AllManga sub + dub catalogs</option></select>
+      <label class="choice"><input id="anime-source-enabled" type="checkbox" checked> Include in searches</label>
+      <div class="anime-options"><button type="submit" class="secondary">Save search source</button><button id="anime-source-reset" type="button" class="secondary">Clear form</button></div>
+    </form><p id="anime-provider-message" role="status"></p>
+  </details>
+  <p id="anime-status" role="status" aria-live="polite">Enter a title to get started.</p>
+  <div id="anime-source-status" aria-label="Search progress by source"></div>
+  <div id="anime-results" aria-busy="false"></div>
+</section>

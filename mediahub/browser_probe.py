@@ -124,7 +124,7 @@ def browser_session(binary, executable, proxy, scratch):
                     emit('browser_log', f'{name.name} (last lines):\n' + '\n'.join(read_log(name).splitlines()[-25:]))
 
 
-def network_sources(driver, sources, requests_by_url, denied):
+def network_sources(driver, sources, requests_by_url, denied, all_document_errors=False):
     for item in driver.call('/se/log', {'type': 'performance'}):
         event = json.loads(item['message'])['message']
         p = event['params']
@@ -155,7 +155,8 @@ def network_sources(driver, sources, requests_by_url, denied):
         mime = res['mimeType'].lower().split(';')[0]
         path = urlsplit(url).path.lower()
         manifest = 'mpegurl' in mime or mime == 'application/dash+xml' or path.endswith(('.m3u8', '.mpd'))
-        if (kind in ('Document', 'Media') or manifest) and status in (401, 402, 403):
+        if ((kind in ('Document', 'Media') or manifest) and status in (401, 402, 403)
+                or all_document_errors and kind == 'Document' and status >= 400):
             denied[res['url']] = status
         if (kind in ('Document', 'Media') or manifest) and status >= 400:
             emit(driver.stage, f'HTTP {status} for {res["url"]} ({kind}).')

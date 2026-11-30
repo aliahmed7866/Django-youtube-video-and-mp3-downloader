@@ -7,6 +7,7 @@ function invalidatePreview() {
 }
 $('#series-text').addEventListener('input', invalidatePreview);
 $('#series-page').addEventListener('input', invalidatePreview);
+$('#series-language').addEventListener('change', invalidatePreview);
 
 function episodeCount() {
   const count=episodeDraft.filter(entry=>entry.selected).length;
@@ -41,13 +42,22 @@ async function getPreview(discover) {
   $('#series-status').textContent=discover?'Reading the episode list in a fresh browser… Up to 75 seconds.':'Checking episode links…';
   try {
     const data=await api(discover?'/api/series/discover':'/api/series/preview','POST',
-      discover?{url:$('#series-page').value}:{text:$('#series-text').value},discover?85000:15000);
+      discover?{url:$('#series-page').value,language:$('#series-language').value}:{text:$('#series-text').value},discover?85000:15000);
     if(sequence===previewSequence)showEpisodePreview(data);
   } catch(error){if(sequence===previewSequence)$('#series-status').textContent=error.message;}
   finally{$('#preview-series').disabled=$('#discover-series').disabled=false;}
 }
 $('#preview-series').onclick=()=>getPreview(false);
 $('#discover-series').onclick=()=>getPreview(true);
+async function animeEpisodes(url, title, language) {
+  invalidatePreview();
+  $('#series-page').value=url; $('#series-language').value=language;
+  $('#series-name').value=(title+(language==='all'?'':` · ${language==='sub'?'Sub':'Dub'}`)).slice(0,160);
+  $('#series-import').open=true; $('#series-browser').checked=true;
+  $('input[name=kind][value=video]').checked=true; setFormat('video'); savePreferences();
+  $('#series-import').scrollIntoView({behavior:'smooth',block:'start'});
+  await getPreview(true);
+}
 function selectEpisodes(predicate){
   episodeDraft.forEach((entry,index)=>{entry.selected=predicate(index);});
   for(const check of document.querySelectorAll('[data-episode-index]'))check.checked=episodeDraft[Number(check.dataset.episodeIndex)].selected;
