@@ -1,6 +1,7 @@
 'use strict';
 let episodeDraft = [], episodeToken = '', previewSequence = 0, queueingSeries = false, seriesSignature = '';
 let sourceBookmarks = [], replacingJob = null;
+const openSeriesDetails = new Set();
 
 function invalidatePreview() {
   previewSequence++; episodeDraft=[]; episodeToken=''; $('#series-preview').hidden=true;
@@ -54,10 +55,13 @@ async function animeEpisodes(url, title, language) {
   $('#series-page').value=url; $('#series-language').value=language;
   $('#series-name').value=(title+(language==='all'?'':` · ${language==='sub'?'Sub':'Dub'}`)).slice(0,160);
   $('#series-import').open=true; $('#series-browser').checked=true;
+  $('#series-link-options').open=false;
   $('input[name=kind][value=video]').checked=true; setFormat('video'); savePreferences();
+  showView('add', {scroll:false});
   $('#series-import').scrollIntoView({behavior:'smooth',block:'start'});
   await getPreview(true);
 }
+$('#back-to-search').onclick = () => showView('discover');
 function selectEpisodes(predicate){
   episodeDraft.forEach((entry,index)=>{entry.selected=predicate(index);});
   for(const check of document.querySelectorAll('[data-episode-index]'))check.checked=episodeDraft[Number(check.dataset.episodeIndex)].selected;
@@ -79,15 +83,17 @@ $('#queue-series').onclick=async()=>{
       kind:$('input[name=kind]:checked').value,quality:$('#quality').value,mode:$('#series-browser').checked?'browser':'auto'});
     $('#series-status').textContent=result.existing?'This series was already queued.':`${result.added} episodes queued; ${result.skipped} already queued or saved.`;
     if(token===episodeToken){episodeDraft=[];episodeToken='';$('#series-preview').hidden=true;$('#series-name').value='';}
-    if(refreshPromise)await refreshPromise;await refresh();
+    $('#library-message').textContent=$('#series-status').textContent;
+    await viewSeries(result.id);
   }catch(error){$('#series-status').textContent=error.message;}
   finally{queueingSeries=false;episodeCount();}
 };
 
 async function viewSeries(id){
+  showView('library', {scroll:false});
   activeSeries=id;previous='';filter='all';$('#search').value='';$('#source-filter').value='all';
   for(const button of document.querySelectorAll('[data-filter]'))button.setAttribute('aria-pressed',String(button.dataset.filter==='all'));
-  if(refreshPromise)await refreshPromise;await refresh();$('#collection-title').scrollIntoView({block:'start'});
+  if(refreshPromise)await refreshPromise;await refresh();$('.collection-heading').scrollIntoView({block:'start'});
 }
 $('#all-downloads').onclick=()=>viewSeries('');
 function renderSeries(groups){
@@ -96,9 +102,14 @@ function renderSeries(groups){
   $('#series-section').hidden=!groups.length;$('#series-groups').replaceChildren();
   for(const group of groups){
     const card=node('article','','series-card');card.append(node('h3',group.name));
-    card.append(node('p',`${group.complete}/${group.total} ready · ${group.queued} waiting · ${group.active} active · ${group.failed} failed${group.cancelled?` · ${group.cancelled} cancelled`:''}${group.paused?' · Paused':''}`));
+    card.append(node('p',`${group.complete}/${group.total} ready${group.queued?` · ${group.queued} waiting`:''}${group.active?` · ${group.active} active`:''}${group.failed?` · ${group.failed} failed`:''}${group.cancelled?` · ${group.cancelled} cancelled`:''}${group.paused?' · Paused':''}`));
     const actions=node('div','','actions');
+    if(group.complete){const vlc=MediaHubVLC.link('series',group.id,'Play ready episodes in VLC',false,group.name);vlc.classList.add('play-action');actions.append(vlc);}
     const view=node('button','View episodes');view.onclick=()=>viewSeries(group.id);actions.append(view);
+    const manage=document.createElement('details');manage.className='series-management';manage.open=openSeriesDetails.has(group.id);
+    const toggle=node('summary','Manage series');toggle.dataset.focusKey=group.id+':manage';manage.append(toggle);
+    const management=node('div','','actions');manage.append(management);
+    manage.ontoggle=()=>{if(!manage.isConnected)return;if(manage.open)openSeriesDetails.add(group.id);else openSeriesDetails.delete(group.id);};
     for(const [label,action] of [[group.paused?'Resume':'Pause',group.paused?'resume':'pause'],['Retry failed / cancelled','retry'],['Cancel remaining','cancel']]){
       if(action==='retry'&&!group.failed&&!group.cancelled)continue;
       if(action==='cancel'&&!group.queued&&!group.active)continue;
@@ -109,14 +120,13 @@ function renderSeries(groups){
         try{const result=await api(`/api/series/${group.id}/${action}`,'POST',{});$('#series-action-status').textContent=action==='pause'?'Series paused. The current episode will finish.':action==='retry'?`${result.retried} episodes requeued; ${result.skipped} already queued or saved elsewhere.`:'Series updated.';if(refreshPromise)await refreshPromise;await refresh();}
         catch(error){$('#series-action-status').textContent=error.message;}
         finally{button.disabled=false;}
-      };actions.append(button);
+      };management.append(button);
     }
     if(group.complete){
-      actions.append(MediaHubVLC.link('series',group.id,'Play ready episodes in VLC',false,group.name));
-      const playlist=node('a','VLC playlist / help');playlist.href=`/vlc/series/${group.id}`;actions.append(playlist);
-      const save=node('a',`Save ${group.complete} ready episode(s) · ZIP`);save.href=`/api/series/${group.id}/archive`;actions.append(save);
+      const playlist=node('a','VLC playlist / help');playlist.href=`/vlc/series/${group.id}`;management.append(playlist);
+      const save=node('a',`Save ${group.complete} ready episode(s) · ZIP`);save.href=`/api/series/${group.id}/archive`;management.append(save);
     }
-    card.append(actions);$('#series-groups').append(card);
+    card.append(actions,manage);$('#series-groups').append(card);
   }
   if(focusKey)[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)?.focus({preventScroll:true});
 }
@@ -139,7 +149,11 @@ async function loadSources(){
     sourceBookmarks=(await api('/api/sources')).sources;$('#saved-sources').replaceChildren();
     for(const entry of sourceBookmarks){
       const row=node('div','','source-row'),link=node('a',entry.name);link.href=entry.url;link.target='_blank';link.rel='noopener noreferrer';row.append(link);
-      const use=node('button','Use preferences');use.onclick=()=>{$('#browser-mode').checked=$('#series-browser').checked=entry.mode==='browser';$('#series-page').value=entry.url;invalidatePreview();$('#source-status').textContent=`Using ${entry.name} preferences. Paste an episode link, or find links on its series page.`;};row.append(use);
+      const use=node('button','Use preferences');use.onclick=()=>{
+        $('#browser-mode').checked=$('#series-browser').checked=entry.mode==='browser';$('#series-page').value=entry.url;invalidatePreview();
+        $('#source-status').textContent=$('#series-status').textContent=`Using ${entry.name} preferences. Paste an episode link, or find links on its series page.`;
+        $('#series-import').open=$('#series-link-options').open=true;showView('add');$('#series-page').focus({preventScroll:true});
+      };row.append(use);
       const remove=node('button','Remove');remove.onclick=async()=>{try{await api(`/api/sources/${entry.id}`,'DELETE');await loadSources();}catch(error){$('#source-status').textContent=error.message;}};row.append(remove);$('#saved-sources').append(row);
     }
   }catch(error){$('#source-status').textContent=error.message;}

@@ -106,6 +106,8 @@ def friendly_error(message):
         return 'The server refused this request (HTTP 403). This alone does not establish a login or payment requirement. Open Diagnostics for details.'
     if 'browser media transfer failed' in lower and 'cors' in lower:
         return 'The player was found, but the browser could not read its download response. Try another server; Diagnostics has the network and browser access details.'
+    if any(term in lower for term in ('no valid media manifest', 'invalid media manifest', 'invalid browser manifest', 'response data has no m3u header')):
+        return 'The player returned an invalid video playlist. Media Hub could not find a usable alternative. Change the episode source; Diagnostics shows which candidates failed.'
     if 'no audio track' in lower:
         return 'This clip has no audio track. Choose Video to save it.'
     if '2 gb' in lower:

@@ -21,6 +21,13 @@ The installer preserves existing registry entries and backs up the registry befo
 
 ## Everyday use
 
+Use **Discover** to search anime and choose a source and Sub/Dub version. **My library**
+holds your series and downloads, with counts for ready, active and failed jobs. **Add links**
+accepts a single video or a series list. Search results stay available when you move between
+these views; selecting a show opens episode review, and queuing it takes you to your library.
+Ready downloads put **Open in VLC** first. Failed downloads put **Retry** and **Diagnostics**
+first, with file management and other actions under **Details** or **Manage series**.
+
 ### Watch in VLC
 
 Install VLC for Android, then tap **Open in VLC** on a ready download or in its preview.
@@ -53,6 +60,15 @@ For sites beyond YouTube, TikTok, Instagram and X, Media Hub tries yt-dlp’s si
 
 If ordinary extraction cannot identify a video, Media Hub can open the page in a fresh headless Chromium profile and activate a visible Play control. It blocks new-window ads and scripted page departures, clears explicitly labelled ad overlays covering Play, and retries player controls. It searches visible nested frames and shadow DOM players, favours loaded video, and waits through labelled pre-roll ads. If a player stays empty, it can try up to three other labelled server buttons on the page.
 
+Newly discovered media gets its settling time before another server is selected. Browser
+manifest downloads check the actual response for an HLS or DASH playlist and reuse those exact
+bytes in the downloader. A misleading playlist URL returning JSON, HTML or other non-playlist
+data is skipped; discovery can try another candidate or a labelled server in the same session,
+up to six rejected candidates. Attempts share one 30-minute/2 GB browser-transfer budget and
+clean up failed partial files. The log records response type and size without its content.
+Recognised server changes can replace an active child player while page-redirect and popup
+guards remain enabled. Access restrictions, verification challenges and DRM still stop the attempt.
+
 Player clicks also recognise empty transparent layers with a high stacking order that cover most of a frame, even when their names do not identify them as ads. Media Hub checks the control after scrolling, clears up to four eligible layers, and retries once immediately if a new layer intercepts the click. Forms, consent dialogs, access prompts and the player container are left intact. Diagnostics counts cleared overlays and reports when Play remains obstructed. Popup protection permits player libraries to wrap `window.open` during startup and is refreshed before playback controls are activated.
 
 Auto mode also makes one anonymous browser attempt when extraction succeeds but the media transfer returns HTTP 403. Diagnostics records why it switched, and the browser download uses separate temporary files so it cannot resume a different stream's partial download. A 403 alone is reported as a refused request, rather than proof of a login or payment requirement. Rejected pages, explicit access restrictions and DRM still stop the attempt. If the browser's media request also fails, the job stops without another browser retry.
@@ -71,7 +87,7 @@ If a download fails or appears stuck, tap **Diagnostics** on its card. **Save lo
 
 Use **Check browser setup** in that dialog, or under **Something not working? Get a diagnostic log**, to test Chromium startup and page scripting without visiting a website. The check has a 50-second limit and retains its result. Finding an executable on PATH alone does not establish that the browser can start. The test does not establish compatibility with a particular video site.
 
-Downloads that produce no output for three minutes are stopped with a message naming the stage. Transfers and browser recordings emit activity updates; conversion allows up to 30 minutes without output. The existing two-hour total limit still applies. Logs are kept with the job and removed when you remove it. Shared reports retain the beginning and end of large logs, up to 96 KB of source log text. If the web interface is unavailable, export the latest failed job from Termux:
+Downloads that produce no output for three minutes are stopped with a message naming the stage. Transfers and browser recordings emit activity updates; conversion allows up to 30 minutes without output. The existing two-hour total limit still applies. Logs are kept with the job and removed when you remove it. Shared download reports show the latest attempt rather than repeating every retry, using up to 96 KB of retained log text. The report states when older content was omitted; the full local job log is unchanged. If the web interface is unavailable, export the latest failed job from Termux:
 
 ```bash
 cd ~/Django-youtube-video-and-mp3-downloader
@@ -88,7 +104,7 @@ Pause queue stops upcoming downloads while allowing the current download to fini
 
 ## Anime search
 
-The home screen now starts with **Anime search**. Enter a title to search every enabled source,
+The home screen starts with **Discover** and **Anime search**. Enter a title to search every enabled source,
 then filter by **Sub** or **Dub**. Results appear as each source finishes. Matching written titles
 are grouped with separate source/language choices; different seasons and alternate names are
 not guessed to be the same show. Unlabelled results stay **Language unknown**.
@@ -121,13 +137,13 @@ Update the existing Termux installation:
 cd ~/Django-youtube-video-and-mp3-downloader && bash termux/update.sh
 ```
 
-Refresh Media Hub, then expand **Download a series or several episodes**.
+Refresh Media Hub, open **Add links**, then expand **Choose episodes to download**.
 
 1. Paste a public series/episode-list page and choose **Find episodes**, or paste one episode page per line and choose **Review links**. Discovery reads links on the current page in a fresh Chromium session; it does not start downloads.
 2. Name the series, including season and language. Review the episode list and select all, individual entries, or a range of row numbers. Discovered numbered links are sorted numerically; pasted links keep your order.
 3. Add up to two backup pages per episode if desired. Each must be the same episode, season and language. You can also paste lines as `Episode 1 | primary URL | backup URL | second backup URL`.
-4. Choose MP4/MP3 and quality in **Add to your collection** above. Browser playback is enabled by default for series, which helps pages that expose their video only after Play. Choose **Queue selected episodes**.
-5. In **Your series**, view all episodes in order, pause/resume the group, retry failed/cancelled episodes, cancel remaining work, or save completed episodes together as a ZIP. ZIP names begin with an order number and episode label; the archive streams without creating a second copy on the server.
+4. Choose MP4/MP3 and quality beside the episode review. Browser playback is enabled by default for series, which helps pages that expose their video only after Play. Choose **Queue selected episodes**.
+5. In **My library → Your series**, view all episodes in order or play ready episodes in VLC. **Manage series** contains pause/resume, retry failed/cancelled episodes, cancel remaining work and save completed episodes together as a ZIP. ZIP names begin with an order number and episode label; the archive streams without creating a second copy on the server.
 
 A failed episode does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled episode replaces its page and requeues it in the same series position. Pause affects upcoming episodes; the current download finishes. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same episode.
 

@@ -8,6 +8,8 @@ const formats = {
 };
 let jobs = [], filter = 'all', previous = '', paused = false, historyLimit = 200, refreshPromise;
 let activeSeries = '', seriesGroups = [];
+let activeView = 'discover';
+const openJobDetails = new Set();
 let preferences = {};
 try { preferences = JSON.parse(localStorage.getItem('mediahub-preferences') || '{}') || {}; } catch {}
 
@@ -17,7 +19,61 @@ function node(tag, text, cls) {
   if (cls) element.className = cls;
   return element;
 }
-function message(text) { $('#message').textContent = text; }
+function message(text) {
+  $('#message').textContent = text;
+  $('#library-message').textContent = text;
+}
+function showView(name, {scroll = true, remember = true} = {}) {
+  if (!['discover','library','add'].includes(name)) return;
+  const focusWasInPanel = document.activeElement?.closest('.app-view');
+  activeView = name;
+  for (const panel of document.querySelectorAll('.app-view')) panel.hidden = panel.id !== 'view-' + name;
+  for (const button of document.querySelectorAll('[data-view]')) {
+    const selected = button.dataset.view === name;
+    button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
+  }
+  if (remember) {
+    history.replaceState(null, '', location.pathname + '#' + name);
+    try { localStorage.setItem('mediahub-view', name); } catch {}
+  }
+  const panel = $('#view-' + name);
+  if (focusWasInPanel?.hidden) { panel.tabIndex = -1; panel.focus({preventScroll:true}); }
+  if (scroll) panel.scrollIntoView({block:'start'});
+}
+function restoreView() {
+  const hash = location.hash.slice(1);
+  if (['discover','library','add'].includes(hash)) { showView(hash, {scroll:false}); return; }
+  const target = document.getElementById(hash);
+  const panel = target?.closest('.app-view');
+  if (panel) {
+    showView(panel.id.slice(5), {scroll:false, remember:false});
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.scrollIntoView({block:'start'});
+    return;
+  }
+  if (target?.closest('#app-tools')) {
+    $('#app-tools').open = true;
+    if (target.tagName === 'DETAILS') target.open = true;
+    target.scrollIntoView({block:'start'});
+    return;
+  }
+  let saved = 'discover';
+  try { saved = localStorage.getItem('mediahub-view') || saved; } catch {}
+  if (!['discover','library','add'].includes(saved)) saved = 'discover';
+  showView($('#url').value || $('#message').textContent.trim() ? 'add' : saved, {scroll:false});
+}
+for (const button of document.querySelectorAll('[data-view]')) {
+  button.onclick = () => showView(button.dataset.view);
+  button.onkeydown = event => {
+    const buttons = [...document.querySelectorAll('[data-view]')], index = buttons.indexOf(button);
+    const next = event.key === 'ArrowRight' ? (index + 1) % buttons.length : event.key === 'ArrowLeft' ?
+      (index + buttons.length - 1) % buttons.length : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+    if (next < 0) return;
+    event.preventDefault(); showView(buttons[next].dataset.view); buttons[next].focus({preventScroll:true});
+  };
+}
+for (const button of document.querySelectorAll('[data-go-view]')) button.onclick = () => showView(button.dataset.goView);
+window.addEventListener('hashchange', restoreView);
 function source(url) {
   try {
     const host = new URL(url).hostname;
@@ -40,6 +96,14 @@ function setFormat(kind) {
   const quality = formats[kind].some(([value]) => value === remembered) ? remembered : kind === 'audio' ? '192' : '720';
   $('#quality').replaceChildren(...formats[kind].map(([value, label]) => {
     const option = node('option', label); option.value = value; option.selected = value === quality; return option;
+  }));
+  syncSeriesFormat();
+}
+function syncSeriesFormat() {
+  const kind = $('input[name=kind]:checked').value;
+  $('#series-kind').value = kind;
+  $('#series-quality').replaceChildren(...formats[kind].map(([value,label]) => {
+    const option = node('option',label); option.value = value; option.selected = value === $('#quality').value; return option;
   }));
 }
 async function api(url, method = 'GET', data, timeoutMs = 15000) {
@@ -149,13 +213,13 @@ function render() {
   $('#empty').hidden = visible.length > 0;
   $('#clear-filters').hidden = !(filter !== 'all' || search || platform !== 'all');
   $('#empty h3').textContent = jobs.length ? 'No downloads match this view.' : 'A little space for your favourites.';
-  $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Paste a video link above to save your first video or track.';
+  $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Find a title in Discover, or use Add links to start your collection.';
   for (const job of visible) {
-    const card = node('article', '', 'job');
+    const card = node('article', '', 'job'); card.dataset.status = job.status;
     card.append(node('div', job.kind === 'audio' ? '♫' : '▷', 'job-icon'));
     const content = node('div', '');
     if (job.batch_id) content.append(node('p', `${seriesGroups.find(group=>group.id===job.batch_id)?.name || 'Series'} · ${job.episode_label}`, 'episode-label'));
-    content.append(node('span', source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.url), node('p',
+    content.append(node('span', source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.episode_label || `Video from ${source(job.url)}`), node('p',
       `${job.kind === 'audio' ? 'MP3' : 'MP4'} · ${job.quality}${job.kind === 'audio' ? ' kbps' : 'p max'} · ${new Date(job.created * 1000).toLocaleDateString()}`));
     const statuses = {complete: 'Ready to play or save', processing: 'Finishing your file…', queued: paused ? 'Waiting · Queue paused' : 'Waiting in queue', cancelling: 'Cancelling…', cancelled: 'Cancelled', failed: 'Needs attention'};
     let transfer = `Downloading · ${Math.round(job.progress)}%`;
@@ -170,26 +234,31 @@ function render() {
       if (job.status === 'downloading' && job.progress >= 0) progress.value = job.progress;
       progress.setAttribute('aria-label', 'Download progress'); content.append(progress);
     }
-    if (job.error) content.append(node('p', job.error));
+    if (job.error) content.append(node('p', job.error.length > 240 ? job.error.slice(0,237) + '…' : job.error, 'job-error'));
     card.append(content);
     const actions = node('div', '', 'actions');
+    const details = document.createElement('details'); details.className = 'job-more'; details.open = openJobDetails.has(job.id);
+    const detailToggle = node('summary', 'Details'); detailToggle.dataset.focusKey = job.id + ':details'; details.append(detailToggle);
+    if (job.error?.length > 240) details.append(node('p', job.error, 'failure-detail'));
+    const extraActions = node('div','','actions'); details.append(extraActions);
+    details.ontoggle = () => { if (!details.isConnected) return; if (details.open) openJobDetails.add(job.id); else openJobDetails.delete(job.id); };
     const diagnostic = node('button', 'Diagnostics'); diagnostic.dataset.focusKey = job.id + ':diagnostics';
-    diagnostic.onclick = () => openDiagnostics(job); actions.append(diagnostic);
+    diagnostic.onclick = () => openDiagnostics(job);
     if (job.status === 'failed' && job.error?.includes('screen recording')) {
       const add = node('a', 'Import recording'); add.href = '/editor#import-title'; actions.append(add);
     }
     if (job.status === 'failed' && job.error?.includes('rowser playback')) {
       const setup = node('a', 'Browser playback help'); setup.href = '#browser-playback';
-      setup.onclick = () => { $('#browser-playback').open = true; };
-      actions.append(setup);
+      setup.onclick = () => { $('#app-tools').open = true; $('#browser-playback').open = true; };
+      extraActions.append(setup);
     }
     if (job.status === 'complete') {
+      const vlc = MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || ''); vlc.classList.add('play-action'); actions.append(vlc);
       const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play'); play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job); actions.append(play);
-      actions.append(MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || ''));
-      const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; actions.append(save);
+      const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; extraActions.append(save);
     }
-    const original = node('a', 'Original'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; actions.append(original);
-    function addAction(label, action, method = 'POST') {
+    const original = node('a', 'Original page'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; extraActions.append(original);
+    function addAction(label, action, method = 'POST', target = actions) {
       const button = node('button', label); button.dataset.focusKey = job.id + ':' + action;
       button.onclick = async () => {
         if (!action && !confirm('Remove this download and its saved file?')) return;
@@ -201,7 +270,7 @@ function render() {
         } catch (error) { message(error.message); }
         finally { button.disabled = false; }
       };
-      actions.append(button);
+      target.append(button);
     }
     if (active(job) && job.status !== 'cancelling') addAction('Cancel', '/cancel');
     if (['failed', 'cancelled'].includes(job.status)) addAction('Retry', '/retry');
@@ -209,7 +278,9 @@ function render() {
       const change = node('button','Change source'); change.dataset.focusKey=job.id+':source';
       change.onclick=()=>openSourceDialog(job); actions.append(change);
     }
-    if (['complete', 'failed', 'cancelled'].includes(job.status)) addAction('Remove', '', 'DELETE');
+    (['failed','downloading','processing'].includes(job.status) ? actions : extraActions).append(diagnostic);
+    if (['complete', 'failed', 'cancelled'].includes(job.status)) addAction('Remove', '', 'DELETE', extraActions);
+    actions.append(details);
     card.append(actions); $('#jobs').append(card);
   }
   if (focusKey) [...document.querySelectorAll('[data-focus-key]')].find(element => element.dataset.focusKey === focusKey)?.focus({preventScroll: true});
@@ -229,13 +300,17 @@ function refresh() {
       $('#series-filter').hidden = !activeSeries;
       $('#series-filter-name').textContent = seriesGroups.find(group=>group.id===activeSeries)?.name || '';
       $('#count').textContent = data.total;
+      $('#library-tab-count').textContent = data.total; $('#library-tab-count').hidden = !data.total;
+      $('#library-ready').textContent = data.counts.complete || 0;
+      $('#library-active').textContent = ['queued','downloading','processing','cancelling'].reduce((sum,status)=>sum+(data.counts[status]||0),0);
+      $('#library-failed').textContent = data.counts.failed || 0;
       $('#storage').textContent = `${(data.free_bytes / 1024 ** 3).toFixed(1)} GB free on device`;
       $('#queue-summary').textContent = `${paused ? 'Queue paused · Current download will finish' : 'Queue running'} · ${data.counts.queued || 0} waiting · ${data.counts.complete || 0} ready`;
       $('#pause-queue').textContent = paused ? 'Resume queue' : 'Pause queue';
       $('#pause-queue').setAttribute('aria-pressed', String(paused));
       $('#load-more').hidden = Boolean(activeSeries) || jobs.length >= data.total || historyLimit >= 5000;
-      $('#connection').textContent = ''; render();
-    } catch (error) { $('#connection').textContent = 'Cannot reach Media Hub. Check the service in your admin hub.'; }
+      $('#connection').textContent = $('#app-connection').textContent = ''; render();
+    } catch (error) { $('#connection').textContent = $('#app-connection').textContent = 'Cannot reach Media Hub. Check the service in your admin hub.'; }
     finally { $('#jobs').setAttribute('aria-busy', 'false'); refreshPromise = null; }
   })();
   return refreshPromise;
@@ -254,13 +329,14 @@ $('#download-form').addEventListener('submit', async event => {
     await api('/api/jobs', 'POST', {url: submitted, kind: $('input[name=kind]:checked').value, quality: $('#quality').value, mode: $('#browser-mode').checked ? 'browser' : 'auto'});
     savePreferences(); if ($('#url').value === submitted) $('#url').value = '';
     message('Added to your download queue.');
-    if (refreshPromise) await refreshPromise;
-    await refresh();
+    await viewSeries('');
   } catch (error) { message(error.message); }
   finally { $('#submit').disabled = false; }
 });
 for (const radio of document.querySelectorAll('input[name=kind]')) radio.addEventListener('change', () => { setFormat(radio.value); savePreferences(); });
-$('#quality').addEventListener('change', savePreferences);
+$('#quality').addEventListener('change', () => { savePreferences(); syncSeriesFormat(); });
+$('#series-kind').onchange = () => { $(`input[name=kind][value=${$('#series-kind').value}]`).checked = true; setFormat($('#series-kind').value); savePreferences(); };
+$('#series-quality').onchange = () => { $('#quality').value = $('#series-quality').value; savePreferences(); };
 if (['audio', 'video'].includes(preferences.kind)) document.querySelector(`input[value=${preferences.kind}]`).checked = true;
 setFormat($('input[name=kind]:checked').value);
 $('#paste').onclick = async () => {
@@ -280,6 +356,9 @@ $('#clear-filters').onclick = () => {
 };
 $('#search').addEventListener('input', render);
 $('#source-filter').addEventListener('change', render);
+for (const button of document.querySelectorAll('[data-library-filter]')) button.onclick = async () => {
+  await viewSeries(''); document.querySelector(`[data-filter="${button.dataset.libraryFilter}"]`).click();
+};
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 let installPrompt;
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; $('#install-app').hidden = false; });
@@ -289,6 +368,7 @@ $('#install-app').onclick = async () => {
 };
 window.addEventListener('appinstalled', () => { $('#install-app').hidden = true; });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
-if (location.search) history.replaceState(null, '', location.pathname);
+restoreView();
+if (location.search) history.replaceState(null, '', location.pathname + location.hash);
 async function poll() { if (!document.hidden) await refresh(); setTimeout(poll, 2500); }
 poll();
