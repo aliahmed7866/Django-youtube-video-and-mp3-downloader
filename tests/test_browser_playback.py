@@ -150,6 +150,16 @@ def player_site(tmp_path_factory):
             elif path == '/servers.js':
                 body=b"s.onclick=()=>{f.src='/lazy';s.setAttribute('aria-selected','true')}"
                 mime='application/javascript'
+            elif path == '/named-servers':
+                body = b'''<title>Episode</title><div class="player-servers"><div id="servers-content">
+                  <div class="server-item" data-server-name="HD-1" data-type="sub"><a class="btn active" href="javascript:;">HD-1</a></div>
+                  <div class="server-item" id="dub" data-server-name="HD-1" data-type="dub"><a class="btn" href="javascript:;">HD-1</a></div>
+                  <div class="server-item" id="sub" data-server-name="HD-2" data-type="sub"><a class="btn" href="javascript:;">HD-2</a></div>
+                  </div></div><iframe id=f src="/empty-player"></iframe><script src="/named-servers.js"></script>'''
+                mime = 'text/html'
+            elif path == '/named-servers.js':
+                body = b"dub.onclick=()=>{f.src='/wrong-language'};sub.onclick=()=>{f.src='/lazy';sub.querySelector('a').classList.add('active')}"
+                mime = 'application/javascript'
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
@@ -232,7 +242,7 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 
 
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
-                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge'])
+                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
@@ -264,6 +274,8 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     assert expected.get(mode, '/stream') in hits
     if mode in ('popups','redirect','repeated','overlay'):
         assert '/ad-landing' not in hits
+    if mode == 'named-servers':
+        assert '/wrong-language' not in hits
     if mode in ('pre_roll', 'skip_ad'):
         assert '/advert-stream' in hits and '/stream' in hits
         assert next(s for s in json.loads(probe)['streams'] if s['codec_type'] == 'video')['width'] == 128

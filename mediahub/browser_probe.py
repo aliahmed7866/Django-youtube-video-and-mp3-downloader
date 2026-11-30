@@ -43,6 +43,7 @@ class Driver:
         self.http.trust_env = False
         self.stage = 'browser_start'
         self.network_failures = set()
+        self.request_details = {}
 
     def call(self, path, data=None, method='POST'):
         timeout = 30 if self.url.endswith('/session') and path == '' else 10
@@ -129,14 +130,22 @@ def network_sources(driver, sources, requests_by_url, denied):
         p = event['params']
         if event['method'] == 'Network.loadingFailed':
             error = p.get('errorText', 'unknown network error')
-            if not p.get('canceled') and error not in driver.network_failures and len(driver.network_failures) < 5:
-                driver.network_failures.add(error)
-                emit(driver.stage, f'Browser network failure: {error}; request type={p.get("type", "unknown")}.')
+            detail = driver.request_details.pop(p.get('requestId'), {})
+            key = (error, detail.get('host', 'unknown'), p.get('type', 'unknown'))
+            if not p.get('canceled') and key not in driver.network_failures and len(driver.network_failures) < 16:
+                driver.network_failures.add(key)
+                emit(driver.stage, f'Browser network failure: {error}; request type={key[2]}; host={key[1]}; frame={detail.get("frame", "unknown")}.')
         if event['method'] == 'Network.requestWillBeSent':
             req = p['request']
+            driver.request_details[p['requestId']] = {'host': urlsplit(req['url']).hostname or 'inline',
+                                                    'frame': p.get('frameId', 'unknown')}
+            if len(driver.request_details) > 512:
+                driver.request_details.pop(next(iter(driver.request_details)))
             ref = req['headers'].get('Referer', '')
             if req['method'] == 'GET':
                 requests_by_url[req['url']] = (p.get('documentURL', ''), ref)
+        if event['method'] == 'Network.loadingFinished':
+            driver.request_details.pop(p.get('requestId'), None)
         if event['method'] != 'Network.responseReceived':
             continue
         res = p['response']
@@ -290,6 +299,7 @@ def discover(driver, url, scratch):
     switched = set()
     server_wait = time.monotonic()
     last_summary, summary_at = None, 0
+    frame_summaries = set()
     while time.monotonic() < deadline:
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
@@ -298,6 +308,12 @@ def discover(driver, url, scratch):
             time.sleep(.25)
             continue
         root = frames[0][1]
+        for path, state in frames:
+            info = (len(path), urlsplit(state['url']).hostname or 'inline/error', state.get('ready', 'unknown'),
+                    state.get('browserError', False), bool(state['video']), bool(state['button']), len(state['servers']))
+            if info not in frame_summaries and len(frame_summaries) < 48:
+                frame_summaries.add(info)
+                emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}.')
         if root.get('challenge'):
             raise ValueError('The site is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
         if root['locked'] or root['url'] in denied:
@@ -312,9 +328,9 @@ def discover(driver, url, scratch):
         summary = (len(frames), sum(bool(s['video']) for _, s in frames),
                    sum(bool(s['button']) for _, s in frames), len(sources),
                    bool(players and players[0][1]['loaded']), bool(players and players[0][1]['advertising']),
-                   sum(s.get('blocked', 0) for _, s in frames))
+                   sum(s.get('blocked', 0) for _, s in frames), sum(len(s['servers']) for _, s in frames))
         if summary != last_summary or time.monotonic() - summary_at >= 5:
-            emit(driver.stage, f'Frames={summary[0]}; video players={summary[1]}; Play controls={summary[2]}; media candidates={summary[3]}; loaded={summary[4]}; ad playing={summary[5]}; blocked popups/redirects={summary[6]}; {max(0, deadline-time.monotonic()):.0f}s left.')
+            emit(driver.stage, f'Frames={summary[0]}; video players={summary[1]}; Play controls={summary[2]}; media candidates={summary[3]}; loaded={summary[4]}; ad playing={summary[5]}; blocked popups/redirects={summary[6]}; alternative servers={summary[7]}; {max(0, deadline-time.monotonic()):.0f}s left.')
             summary_at, last_summary = time.monotonic(), summary
         if players:
             path, state = players[0]
