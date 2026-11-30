@@ -127,15 +127,18 @@ def test_card_parser_reads_labels_and_excludes_sidebar_and_unrelated_titles(cont
 
 
 def test_episode_language_selection_does_not_mix_tracks(controls_driver):
-    html='''<div class="episodes"><a href="https://one.example.org/ep-1">Episode 1 English Subbed</a>
+    html='''<a href="https://one.example.org/ep-1">New Episode 1</a>
+      <div class="episodes"><a href="https://one.example.org/ep-1">Episode 1 English Subbed</a>
       <a href="https://one.example.org/ep-2">Episode 2 English Dubbed</a>
       <a href="https://one.example.org/ep-3">Episode 3</a></div>
-      <a href="https://one.example.org/bangumi/demo/title/p-4-dub">4</a>'''
+      <a href="https://one.example.org/bangumi/demo/title/p-4-dub">4</a>
+      <a href="https://one.example.org/ep-5">Episode 5 Sub</a><a href="https://one.example.org/ep-5">Episode 5 Dub</a>'''
     sub=extract(controls_driver,html,LINKS,'sub');dub=extract(controls_driver,html,LINKS,'dub')
     assert [e['number'] for e in sub['entries']]==[1]
+    assert 'Subbed' in sub['entries'][0]['label']
     assert [e['number'] for e in dub['entries']]==[2,4]
-    assert dub['languages']=={'sub':1,'dub':2,'unknown':1}
-    assert len(extract(controls_driver,html,LINKS,'all')['entries'])==4
+    assert dub['languages']=={'sub':1,'dub':2,'unknown':2}
+    assert len(extract(controls_driver,html,LINKS,'all')['entries'])==5
 
 
 @pytest.fixture

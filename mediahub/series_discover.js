@@ -3,7 +3,7 @@ const roots = [document];
 for (let i=0; i<roots.length; i++) {
   for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot && roots.length<32) roots.push(el.shadowRoot);
 }
-const entries = [], seen = new Set();
+const entries = [], seen = new Map();
 for (const root of roots) {
   for (const el of [...root.querySelectorAll('a[href]')].slice(0,10000)) {
     if (el.closest('form')) continue;
@@ -16,15 +16,26 @@ for (const root of roots) {
     if (!number || !/^\d+(?:\.\d+)?$/.test(number)) continue;
     let url;
     try { url = new URL(el.href, location.href); } catch { continue; }
-    if (!['https:','http:'].includes(url.protocol) || url.hostname!==location.hostname || seen.has(url.href)) continue;
-    seen.add(url.href);
+    if (!['https:','http:'].includes(url.protocol) || url.hostname!==location.hostname) continue;
     const track = el.closest('[data-type],[data-language]')?.getAttribute('data-type') ||
       el.closest('[data-language]')?.getAttribute('data-language') || '';
     const evidence = track+' '+text+' '+(url.pathname.match(/\/p-\d+(?:\.\d+)?-(sub|dub)(?:\/|$)/i)?.[1] || '')+
       ' '+(url.pathname.match(/\/episodes?\/(sub|dub)\//i)?.[1] || '');
     const sub = /\bsub(?:bed|titled)?\b/i.test(evidence), dub = /\bdub(?:bed)?\b/i.test(evidence);
     const audio = sub && !dub ? 'sub' : dub && !sub ? 'dub' : 'unknown';
-    entries.push({url:url.href, label:((track ? track+' · ' : '') + (text || 'Episode '+number)).slice(0,100), number:Number(number), language:audio});
+    const label = ((track ? track+' · ' : '') + (text || 'Episode '+number)).slice(0,100);
+    const prior = seen.get(url.href);
+    if (prior) {
+      if (audio !== 'unknown') {
+        if (!prior.tracks.size) prior.entry.label = label;
+        prior.tracks.add(audio);
+        prior.entry.language = prior.tracks.size === 1 ? audio : 'unknown';
+      }
+      continue;
+    }
+    const entry = {url:url.href, label, number:Number(number), language:audio};
+    seen.set(url.href, {entry, tracks:new Set(audio==='unknown'?[]:[audio])});
+    entries.push(entry);
   }
 }
 entries.sort((a,b)=>a.number-b.number);
