@@ -64,10 +64,14 @@ function openPlayer(job) {
   const player = document.createElement(job.kind === 'audio' ? 'audio' : 'video');
   player.controls = true; player.preload = 'metadata'; player.setAttribute('playsinline', '');
   player.src = `/api/jobs/${job.id}/file?play=1`;
-  player.addEventListener('error', () => { $('#player-message').textContent = 'This file could not be played here. Try Save file and open it in your usual player.'; });
+  player.addEventListener('error', () => { $('#player-message').textContent = 'This file could not be played here. Try Open in VLC below.'; });
   $('#player-title').textContent = job.title || 'Preview';
   $('#player-message').textContent = '';
   $('#player-body').replaceChildren(player);
+  const vlc = MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || '');
+  vlc.className = 'secondary';
+  vlc.addEventListener('click', () => player.pause());
+  $('#player-body').append(vlc);
   $('#player-dialog').showModal();
 }
 $('#close-player').onclick = () => $('#player-dialog').close();
@@ -181,6 +185,7 @@ function render() {
     }
     if (job.status === 'complete') {
       const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play'); play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job); actions.append(play);
+      actions.append(MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || ''));
       const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; actions.append(save);
     }
     const original = node('a', 'Original'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; actions.append(original);

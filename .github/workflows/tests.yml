@@ -12,6 +12,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg runit
       - run: python -m pytest -q
       - run: node --test tests/timeline_model.test.cjs
+      - run: node --test tests/vlc.test.cjs && node --check mediahub/static/vlc.js
       - run: node --check mediahub/static/editor.js
       - run: node --check mediahub/player_inspect.js
       - run: node --check mediahub/browser_fetch.js

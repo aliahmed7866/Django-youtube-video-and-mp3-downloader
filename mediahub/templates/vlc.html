@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open in VLC · Media Hub</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script defer src="{{ url_for('static', filename='vlc.js') }}"></script>
+</head><body><div class="shell">
+<header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><a class="back" href="/#collection-title">← Collection</a></header>
+<main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
+  <p class="eyebrow">WATCH IN YOUR PLAYER</p><h1 id="vlc-title">{{ title }}</h1>
+  {% if ready %}
+  {% if kind == 'series' %}<p>{{ ready }} of {{ total }} episodes ready, in your queue order. Open this playlist again after more episodes finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
+  <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a><a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a></div>
+  <p>Install VLC on this device, then tap <strong>Open in VLC</strong>. If the browser cannot open it, copy the link below into VLC’s <strong>New stream / Open network stream</strong>.</p>
+  <label for="vlc-url">Local playback link</label><input id="vlc-url" type="url" value="{{ media_url }}" readonly>
+  <button id="vlc-copy" class="secondary" type="button">Copy playback link</button><p id="vlc-status" role="status"></p>
+  <p class="hint">Keep Termux and Media Hub running while watching. This link works on this device. For playback after stopping Media Hub, use Save file and open the saved file in VLC. A saved playlist still needs Media Hub running.</p>
+  {% else %}
+  <p>No saved {{ 'episodes are' if kind == 'series' else 'file is' }} ready to play. Finish the download first, or retry it if the saved file has been removed.</p>
+  {% endif %}
+  <p class="hint">VLC plays the Sub/Dub version you downloaded. Choose the version in Anime search before queuing episodes.</p>
+</main></div></body></html>

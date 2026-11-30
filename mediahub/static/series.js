@@ -111,7 +111,11 @@ function renderSeries(groups){
         finally{button.disabled=false;}
       };actions.append(button);
     }
-    if(group.complete){const save=node('a',`Save ${group.complete} ready episode(s) · ZIP`);save.href=`/api/series/${group.id}/archive`;actions.append(save);}
+    if(group.complete){
+      actions.append(MediaHubVLC.link('series',group.id,'Play ready episodes in VLC',false,group.name));
+      const playlist=node('a','VLC playlist / help');playlist.href=`/vlc/series/${group.id}`;actions.append(playlist);
+      const save=node('a',`Save ${group.complete} ready episode(s) · ZIP`);save.href=`/api/series/${group.id}/archive`;actions.append(save);
+    }
     card.append(actions);$('#series-groups').append(card);
   }
   if(focusKey)[...document.querySelectorAll('[data-focus-key]')].find(el=>el.dataset.focusKey===focusKey)?.focus({preventScroll:true});
