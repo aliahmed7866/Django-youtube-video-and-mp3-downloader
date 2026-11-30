@@ -145,6 +145,9 @@ def test_episode_language_selection_does_not_mix_tracks(controls_driver):
 def anime_ui(tmp_path,monkeypatch):
     binary,executable=browser_probe.browser_tools()
     if not binary or not executable:pytest.skip('Chromium and ChromeDriver required')
+    # App navigation is ordinary browsing; downloader popup/redirect guards are
+    # tested separately and would prevent following the editor's local links.
+    monkeypatch.setattr(browser_probe,'GUARD','')
     app=create_app(tmp_path/'data')
     def runner(source,query,root,cancel):
         host=source['search_url'].split('/')[2]
