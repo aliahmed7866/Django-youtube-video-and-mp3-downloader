@@ -65,7 +65,10 @@ def social_source_missing(message):
 
 
 def friendly_error(message):
-    lower = message.lower()
+    # Browser startup logs can mention DRM drivers or old failed requests. Use
+    # the downloader's final error when present, not incidental diagnostic text.
+    errors = [line for line in message.splitlines() if line.startswith('ERROR:')]
+    lower = (errors[-1] if errors else message).lower()
     if 'no downloader output for' in lower:
         return message.splitlines()[-1][:700]
     if 'browser command timed out' in lower:
@@ -84,11 +87,15 @@ def friendly_error(message):
         return 'This link points to a local or private network. Use a public video page.'
     if 'drm' in lower:
         return 'This video uses DRM. Media Hub can save unprotected public video.'
-    if re.search(r'\bhttp(?: error)? (?:401|402|403)\b', lower) or any(
+    if re.search(r'\bhttp(?: error)? (?:401|402)\b', lower) or any(
             word in lower for word in ('login required', 'requires login', 'private video', 'sign in', 'log in', 'login_required',
                                       'members only', 'members-only', 'subscriber', 'subscription', 'premium',
                                       'paywall', 'password')):
         return 'This site requires account verification, payment or permission, or blocks public downloads.'
+    if 'media request rejected (http 403)' in lower:
+        return 'The media server refused the download (HTTP 403). Open Diagnostics to see the browser attempt and the last failed request.'
+    if re.search(r'\bhttp(?: error)? 403\b', lower):
+        return 'The server refused this request (HTTP 403). This alone does not establish a login or payment requirement. Open Diagnostics for details.'
     if 'no audio track' in lower:
         return 'This clip has no audio track. Choose Video to save it.'
     if '2 gb' in lower:

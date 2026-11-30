@@ -148,7 +148,7 @@ def test_network_failure_identifies_host_and_frame_without_query(capsys, monkeyp
             'errorText': 'net::ERR_SOCKS_CONNECTION_FAILED'}},
     ]
     monkeypatch.setattr(driver, 'call', lambda *args: [{'message': json.dumps({'message': event})} for event in events])
-    network_sources(driver, {}, {}, set())
+    network_sources(driver, {}, {}, {})
     log = capsys.readouterr().err
     assert 'player.example.org' in log and 'frame-2' in log and 'Document' in log
     assert 'token' not in log and 'hidden' not in log
