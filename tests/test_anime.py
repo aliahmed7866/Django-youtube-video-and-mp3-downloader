@@ -191,3 +191,23 @@ def test_mobile_search_dub_to_episode_queue(anime_ui):
     wait('document.querySelector("#series-status").textContent.includes("2 episodes queued")')
     assert len(store.list())==2 and all('demo-dub' in job['url'] for job in store.list())
     assert {job['mode'] for job in store.list()}=={'browser'}
+
+
+def test_strict_language_filter_overrides_remembered_card_choice(anime_ui):
+    driver,url,_=anime_ui
+    driver.call('/url',{'url':url})
+    deadline=time.monotonic()+5
+    while not driver.script('return typeof renderAnime === "function"'):
+        assert time.monotonic()<deadline
+        time.sleep(.05)
+    selected=driver.script('''
+      const version={source_id:'one',source_name:'One',title:'Demo',url:'https://one.example.org/series/demo',languages:['sub','dub']};
+      animeJob={id:'fixture',query:'Demo',done:true,sources:[],groups:[{title:'Demo',versions:[version]}]};
+      animeChoices.set(version.source_id+version.url,'dub');
+      document.querySelector('#anime-language').value='sub';renderAnime();
+      const select=document.querySelector('#anime-results select');
+      animeEpisodes=async (url,title,language)=>{window.__selectedLanguage=language};
+      document.querySelector('#anime-results button').click();
+      return {value:select.value,disabled:select.disabled,chosen:window.__selectedLanguage};
+    ''')
+    assert selected=={'value':'sub','disabled':True,'chosen':'sub'}

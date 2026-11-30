@@ -39,9 +39,9 @@ function renderAnime() {
       const choice=document.createElement('select');choice.setAttribute('aria-label',`Language for ${group.title} on ${version.source_name}`);
       const choices=version.languages.length?version.languages:['all'];
       for (const value of choices) {const option=node('option',value==='all'?'Review language':value==='sub'?'Sub':'Dub');option.value=value;choice.append(option);}
-      if(choices.includes(language))choice.value=language;
       const choiceKey=version.source_id+version.url;
       if(choices.includes(animeChoices.get(choiceKey)))choice.value=animeChoices.get(choiceKey);
+      if(choices.includes(language)){choice.value=language;choice.disabled=true;}
       choice.onchange=()=>animeChoices.set(choiceKey,choice.value);
       if(choices.length>1)row.append(choice);
       const button=node('button','Find episodes','secondary');button.type='button';button.disabled=animeOpening;
