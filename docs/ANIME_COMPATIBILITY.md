@@ -21,6 +21,28 @@ Domain names and Reddit recommendations are not compatibility tests.
 
 ## Player handling
 
+The report on revision `d9855fb` confirms Blogger's poster and alternative
+servers are recognised, but an overlay on the **parent page** intercepts clicks
+inside the iframe. Cleanup now projects the selected control's click point
+through each enclosing frame, checking overlays there as well as inside the
+player. It handles cross-origin and nested frames through WebDriver. Unknown
+dialogs and access UI remain intact, including dialogs covering only the click
+point rather than the iframe centre.
+
+Player-frame resource history now supplements ChromeDriver's network log for
+HLS/DASH manifests requested by that frame. It reads the browser's Resource
+Timing entries without replacing fetch/XHR or disabling origin checks. Old
+requests from an ad or previous server and known rejected requests are excluded.
+Tests deliberately remove network-log events and verify a 600-second MSE
+player's manifest can still be downloaded. This reproduces a possible cause of
+the report's zero media candidates; it does not establish the exact cause for
+the redacted MegaPlay episode.
+
+Frame diagnostics now include HTTP/blob/stream source kind, media readiness,
+duration and manifest count. A loaded browser-only stream without a reusable
+source explains the existing 300-second / 32 MB recording limit. Failure
+summaries retain the final downloader error instead of repeating Chrome warnings.
+
 The later `animepahe.ch` report on revision `287ab71` shows a fully loaded
 Blogger frame with no detected video, Play control or alternative server.
 Inspection of public episode HTML and its theme script found custom

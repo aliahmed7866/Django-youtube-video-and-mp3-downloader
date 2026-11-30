@@ -160,3 +160,4 @@ def test_native_server_select_uses_change_event_and_respects_overlay(controls_dr
 def test_no_player_and_player_without_video_have_distinct_advice():
     assert 'No video or recognised Play control' in friendly_error('ERROR: Browser found no reusable video. No recognised player controls during discovery; tried 2 alternative servers.')
     assert 'video did not load' in friendly_error('ERROR: Browser found no reusable video. Player controls were found, but no video appeared; tried 2 alternative servers.')
+    assert '5-minute clips / 32 MB' in friendly_error('ERROR: Browser found no reusable video. A browser-only stream loaded without a reusable manifest or complete media file.')
