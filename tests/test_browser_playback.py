@@ -130,6 +130,11 @@ def player_site(tmp_path_factory):
     }
     scripts['long-stream'] = scripts['frame-manifest'].replace("await (await fetch('/playlist.m3u8')).text();", '')
     scripts['dash-manifest'] = scripts['frame-manifest'].replace("'/playlist.m3u8'", "'/dash/manifest.mpd'")
+    scripts['invalid-manifest'] = scripts['frame-manifest'].replace("'/playlist.m3u8'", "'/not-hls.m3u8'")
+    scripts['mixed-manifests'] = scripts['frame-manifest'].replace(
+        "await (await fetch('/playlist.m3u8')).text();",
+        "await (await fetch('/not-hls.m3u8')).text();await (await fetch('/playlist.m3u8')).text();")
+    scripts['late-player'] = "if(window.started)return;window.started=true;await new Promise(r=>setTimeout(r,6000));v.src='/stream';v.play()"
     for case in ('normal', 'quality', 'cross', 'denied', 'cors', 'private'):
         scripts['session-' + case] = "document.cookie='visitor=browser-transfer;path=/;secure';" + scripts['frame-manifest'].replace(
             "'/playlist.m3u8'", f"'/session-media/{case}/master.m3u8'")
@@ -213,6 +218,17 @@ def player_site(tmp_path_factory):
                 # The ordinary HTML extractor sees the rejected URL. A fresh public
                 # browser session gets the current source and visitor cookie.
                 body = b"document.cookie='visitor=public-demo; path=/; secure';v.src=location.pathname.endsWith('-refused')?'/rejected-media-403':'/recovered-stream';"
+                mime = 'application/javascript'
+            elif path == '/not-hls.m3u8':
+                body = b'{"message":"The upstream response is not a media playlist","privateToken":"must-not-appear-in-log"}'
+                mime = 'application/vnd.apple.mpegurl'
+            elif path in ('/recover-manifest-server', '/recover-manifest-server-async', '/late-player-server'):
+                frame = '/late-player' if path == '/late-player-server' else '/invalid-manifest'
+                body = (f'<title>Episode</title><button data-server id=s>Server 2</button>'
+                        f'<iframe id=f src="{frame}"></iframe><script src="/recover-manifest-server.js"></script>').encode()
+                mime = 'text/html'
+            elif path == '/recover-manifest-server.js':
+                body = b"s.onclick=()=>{setTimeout(()=>{f.src='/frame-manifest'},location.pathname.endsWith('-async')?500:0);s.setAttribute('aria-selected','true')}"
                 mime = 'application/javascript'
             elif path == '/servers':
                 body=b'<title>Episode</title><button data-server id=s>Server 2</button><iframe id=f src="/empty-player"></iframe><script src="/servers.js"></script>'
@@ -598,3 +614,36 @@ def test_media_http_rejection_fallback(page, player_site, tmp_path):
         expected = 'media server refused' if page.endswith('refused') else 'permission'
         assert expected in message, (message, result.stderr)
     assert not list(tmp_path.glob('tmp*'))
+
+
+@pytest.mark.parametrize('mode', ['mixed-manifests','recover-manifest-server','recover-manifest-server-async','invalid-manifest','late-player-server'])
+def test_invalid_manifest_recovery_and_late_player_end_to_end(mode, player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable,'-c','from mediahub.public_download import cli; cli()',
+        'video','360',str(tmp_path),f'https://media.example.org/{mode}','browser'],
+        env=env,capture_output=True,text=True,timeout=80)
+    assert 'must-not-appear-in-log' not in result.stderr
+    if mode == 'invalid-manifest':
+        assert result.returncode and 'No valid media manifest' in result.stderr
+        assert 'invalid video playlist' in friendly_error(result.stderr)
+        assert 'update yt-dlp' not in friendly_error(result.stderr)
+        assert not list(tmp_path.glob('*.mp4'))
+        # Initial player request plus one bounded validation fetch, not endless retries.
+        assert hits.count('/not-hls.m3u8') == 2
+        return
+    assert result.returncode == 0, result.stderr
+    saved = next(tmp_path.glob('*.mp4'))
+    data = json.loads(subprocess.check_output(['ffprobe','-v','error','-of','json','-show_streams',str(saved)]))
+    assert {stream['codec_name'] for stream in data['streams']} == {'h264','aac'}
+    if mode == 'late-player-server':
+        assert '/frame-manifest' not in hits and '/stream' in hits
+        assert 'Trying alternative server' not in result.stderr
+    else:
+        assert '/not-hls.m3u8' in hits and '/stream0.ts' in hits
+        assert 'Skipping invalid manifest candidate 1/6' in result.stderr
+        assert 'content=json' in result.stderr
+        if mode.startswith('recover-manifest-server'):
+            assert 'Trying alternative server 1/3' in result.stderr
+        else:
+            assert 'Trying alternative server' not in result.stderr

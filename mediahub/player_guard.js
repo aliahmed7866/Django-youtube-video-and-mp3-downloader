@@ -19,8 +19,14 @@
   };
   window.__mediaHubBlockPopups();
   window.navigation?.addEventListener('navigate', event => {
+    // A recognised server control may replace an already active child player.
+    // Permit only that frame's next navigation during the short trusted gesture.
+    // Top-page redirects and popup guards stay active throughout.
+    const serverSwitch = window !== window.top && !event.destination.sameDocument &&
+      performance.now() < (window.__mediaHubServerSwitchUntil || 0);
+    if (serverSwitch) window.__mediaHubServerSwitchUntil = 0;
     if ((window === window.top || window.__mediaHubPlayerActive) &&
-        !event.destination.sameDocument && event.cancelable) { window.__mediaHubBlocked++; event.preventDefault(); }
+        !serverSwitch && !event.destination.sameDocument && event.cancelable) { window.__mediaHubBlocked++; event.preventDefault(); }
   });
   document.addEventListener('click', event => {
     const link = event.composedPath().find(el => el instanceof HTMLAnchorElement);

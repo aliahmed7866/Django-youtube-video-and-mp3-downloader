@@ -18,21 +18,25 @@ function renderAnime() {
     language==='all'||v.languages.includes(language)||(!v.languages.length&&unknown))})).filter(g=>g.versions.length);
   const finished=animeJob.sources.filter(s=>['ok','partial','empty','error'].includes(s.status)).length;
   const failed=animeJob.sources.filter(s=>s.status==='error').length;
-  $('#anime-status').textContent=`“${animeJob.query}” · ${visible.length} matching title(s) · ${finished}/${animeJob.sources.length} sources checked`+
+  $('#anime-status').textContent=`${visible.length} matching title(s) for “${animeJob.query}”`+
     (animeJob.cancelled?' · Cancelled':animeJob.done?' · Finished':' · Searching…')+
-    (failed?` · ${failed} source(s) unavailable`:'')+(animeJob.cached?' · Cached for up to 10 minutes':'')+
+    (failed?` · ${failed} source(s) unavailable`:'')+(animeJob.cached?' · Recent results':'')+
     (animeJob.notice?' · '+animeJob.notice:'');
   $('#anime-results').setAttribute('aria-busy',String(!animeJob.done));
+  $('#anime-progress-details').hidden=false;
+  $('#anime-progress-summary').textContent=`· ${finished}/${animeJob.sources.length} checked${failed?` · ${failed} unavailable`:''}`;
   $('#anime-source-status').replaceChildren();
   for (const entry of animeJob.sources) {
     const row=node('div','','anime-source-state');
-    row.append(node('strong',entry.name),node('span',['ok','partial'].includes(entry.status)?`${entry.results.length} result(s)${entry.status==='partial'?' · partial':''}`:entry.status));
+    const stateLabels={waiting:'Waiting',searching:'Searching…',empty:'No matches',error:'Unavailable',cancelled:'Cancelled'};
+    row.append(node('strong',entry.name),node('span',['ok','partial'].includes(entry.status)?`${entry.results.length} result(s)${entry.status==='partial'?' · partial':''}`:stateLabels[entry.status]||entry.status));
     if(entry.message)row.append(node('span',entry.message,'hint'));
     row.append(animeLink(entry.url,'Open search ↗'));$('#anime-source-status').append(row);
   }
   $('#anime-results').replaceChildren();
   for (const group of visible) {
-    const card=node('article','','anime-card');card.append(node('h3',group.title));
+    const card=node('article','','anime-card');
+    const heading=node('div','','anime-card-heading'),initial=node('span',[...group.title.trim()][0]?.toUpperCase()||'A','anime-cover-initial');initial.setAttribute('aria-hidden','true');heading.append(initial,node('h3',group.title));card.append(heading);
     for (const version of group.versions) {
       const row=node('div','','anime-version');
       row.append(node('strong',version.source_name),node('span',version.languages.length?version.languages.map(v=>v==='sub'?'Sub':'Dub').join(' + '):'Language unknown','anime-language'));

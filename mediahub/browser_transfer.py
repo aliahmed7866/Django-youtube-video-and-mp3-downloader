@@ -1,14 +1,19 @@
 """Use a live anonymous player's Fetch transport for its HLS/DASH download."""
 import base64
 import io
+import re
+import shutil
+import tempfile
 import time
 from contextlib import suppress
 from pathlib import Path
+from urllib.parse import urlsplit
+from xml.etree import ElementTree as ET
 
 from requests import RequestException
 from yt_dlp import YoutubeDL
 from yt_dlp.globals import plugin_dirs
-from yt_dlp.networking import RequestHandler, Response
+from yt_dlp.networking import Request, RequestHandler, Response
 from yt_dlp.networking.exceptions import HTTPError, RequestError, TransportError, UnsupportedRequest
 from yt_dlp.utils import DownloadError
 
@@ -18,6 +23,37 @@ from .public_download import MAX_BYTES, PublicYoutubeDL, fetch
 
 SCRIPT = Path(__file__).with_name('browser_fetch.js').read_text()
 READ_ALL_LIMIT = 8 * 1024**2
+
+
+class InvalidManifestError(ValueError):
+    """A discovered URL returned non-manifest data; another candidate may work."""
+
+
+def manifest_kind(body):
+    # A URL or advertised MIME type is only a hint. Do not attempt to decrypt,
+    # unwrap JSON or execute a player's response transformation.
+    if body.split(b'\n', 1)[0].rstrip(b'\r') == b'#EXTM3U':
+        return 'hls'
+    if body.lstrip().startswith((b'<', b'\xef\xbb\xbf<')):
+        try:
+            if ET.fromstring(body).tag in ('MPD', '{urn:mpeg:dash:schema:mpd:2011}MPD'):
+                return 'dash'
+        except ET.ParseError:
+            pass
+    return None
+
+
+def response_kind(body):
+    prefix = body.lstrip()[:1024].lower()
+    if not prefix:
+        return 'empty'
+    if prefix.startswith((b'<!doctype html', b'<html')) or b'<html' in prefix:
+        return 'html'
+    if prefix.startswith((b'{', b'[')):
+        return 'json'
+    if prefix.startswith(b'<'):
+        return 'xml'
+    return 'binary' if b'\0' in prefix else 'text'
 
 
 class BrowserBody(io.RawIOBase):
@@ -72,6 +108,7 @@ class BrowserTransport:
         self.heartbeat = time.monotonic()
         self.active = set()
         self.closing = False
+        self.manifest_cache = {}
         driver.call('/timeouts', {'script': 20000})
 
     def call(self, operation, ident, options=None, check_limit=True):
@@ -96,6 +133,13 @@ class BrowserTransport:
             raise UnsupportedRequest('Only public Internet destinations can be downloaded; credential URLs are not accepted.') from exc
         if request.method not in ('GET', 'HEAD') or request.data is not None:
             raise UnsupportedRequest('Browser media transport accepts only GET and HEAD.')
+        if time.monotonic() > self.deadline:
+            raise TransportError('Browser media transfer exceeded its 1800s limit.')
+        cached = self.manifest_cache.get(url)
+        if cached and not any(k.lower() == 'range' for k in request.headers):
+            body, final_url, headers = cached
+            return Response(io.BytesIO(body if request.method == 'GET' else b''), final_url,
+                            headers, status=200)
         self.requests += 1
         if self.requests > 10000:
             raise TransportError('Browser media request limit reached.')
@@ -118,6 +162,40 @@ class BrowserTransport:
             raise HTTPError(response)
         return response
 
+    def validate_manifest(self, source):
+        """Read once in the live frame; let yt-dlp reuse those exact bytes."""
+        self.manifest_cache.clear()
+        response = self.send(Request(source))
+        try:
+            body = response.read()
+            kind = manifest_kind(body)
+            content_type = response.headers.get('Content-Type', '').split(';', 1)[0].lower()
+            safe_type = content_type if re.fullmatch(r'[a-z0-9.+/-]{1,100}', content_type) else 'unknown'
+            detected = kind or response_kind(body)
+            emit('download', f'Browser manifest check: host={urlsplit(response.url).hostname}; '
+                 f'HTTP {response.status}; type={safe_type}; bytes={len(body)}; content={detected}.')
+            if not kind:
+                text = body[:64 * 1024].lower()
+                if any(marker in text for marker in (b'cf-chl-', b'challenge-platform', b'verify you are human',
+                                                      b'checking your browser', b'complete the captcha')):
+                    raise ValueError('The media server is showing a browser verification or CAPTCHA page.')
+                if re.search(rb'(?:sign in|log in|subscribe|purchase) to (?:watch|view|play)\b', text):
+                    raise ValueError('The media server requires login, payment or permission.')
+                raise InvalidManifestError(f'Invalid browser manifest: the selected URL returned {detected}, '
+                                           'not an HLS or DASH playlist.')
+            headers = {k:v for k,v in response.headers.items() if k.lower() not in ('content-type', 'content-length')}
+            headers['Content-Type'] = 'application/vnd.apple.mpegurl' if kind == 'hls' else 'application/dash+xml'
+            cached = (body, response.url, headers)
+            self.manifest_cache[source] = self.manifest_cache[response.url] = cached
+            return kind
+        finally:
+            response.close()
+
+    def close_responses(self):
+        for body in list(self.active):
+            body.close()
+        self.manifest_cache.clear()
+
     def close(self):
         if self.closing:
             return
@@ -127,11 +205,13 @@ class BrowserTransport:
                 self.call('close_all', '', check_limit=False)
         for body in list(self.active):
             body.close()
+        self.manifest_cache.clear()
 
 
-def download_manifest(driver, source, kind, quality, scratch):
+def download_manifest(driver, source, kind, quality, scratch, transport=None):
     """Finish before Chromium closes; yt-dlp retains format and fragment logic."""
-    transport = BrowserTransport(driver)
+    owned = transport is None
+    transport = transport or BrowserTransport(driver)
 
     class PlayerRH(RequestHandler):
         _SUPPORTED_URL_SCHEMES = ('http', 'https')
@@ -148,16 +228,28 @@ def download_manifest(driver, source, kind, quality, scratch):
         def build_request_director(self, handlers, preferences=None):
             return YoutubeDL.build_request_director(self, [PlayerRH], preferences=[])
 
-    directory = scratch / 'browser-download'
-    directory.mkdir()
+    directory = None
+    completed = False
     plugin_dirs.value = []
     emit('download', 'Downloading the manifest and media through the existing anonymous Chromium player session; limit=1800s/2 GB.')
-    driver.script("document.querySelectorAll('video').forEach(video=>video.pause())")
     try:
+        driver.script("document.querySelectorAll('video').forEach(video=>video.pause())")
+        transport.validate_manifest(source)
+        directory = Path(tempfile.mkdtemp(prefix='browser-download-', dir=scratch))
         _, paths = fetch(source, kind, quality, directory, ydl_type=PlayerYoutubeDL)
         emit('download', f'Browser media transfer completed; requests={transport.requests}; bytes={transport.received}.')
+        completed = True
         return paths
+    except InvalidManifestError:
+        raise
     except (DownloadError, RequestError, ValueError) as exc:
+        if 'no m3u header' in str(exc).lower():
+            raise InvalidManifestError('Invalid browser manifest: a selected stream playlist did not contain an HLS header.') from None
         raise ValueError('Browser media transfer failed: ' + str(exc).removeprefix('ERROR: ')) from None
     finally:
-        transport.close()
+        if directory and not completed:
+            shutil.rmtree(directory, ignore_errors=True)
+        if owned:
+            transport.close()
+        else:
+            transport.close_responses()

@@ -4,9 +4,12 @@
     <label for="anime-query">Anime title</label>
     <div class="url-row"><input id="anime-query" type="search" required minlength="2" maxlength="120" placeholder="Search a title across your sources…" autocomplete="off"><button id="anime-submit" class="primary" type="submit">Search anime</button><button id="anime-cancel" class="secondary" type="button" hidden>Cancel</button></div>
     <div class="anime-options"><label for="anime-language">Language</label><select id="anime-language"><option value="all">Any language</option><option value="sub">Sub</option><option value="dub">Dub</option></select>
-      <label class="choice"><input id="anime-unknown" type="checkbox"> Include unlabelled with filter</label><button id="anime-refresh" class="secondary" type="button" hidden>Search again</button></div>
+      <label class="choice"><input id="anime-unknown" type="checkbox"> Include unknown language</label><button id="anime-refresh" class="secondary" type="button" hidden>Search again</button></div>
   </form>
-  <p class="hint">Searches every enabled source below. Availability and language labels come from each site. Matching titles are grouped; seasons and differently named titles stay separate.</p>
+  <p class="hint">Choose a source and language from the results, then find its episodes.</p>
+  <p id="anime-status" role="status" aria-live="polite">Enter a title to get started.</p>
+  <details id="anime-progress-details" class="source-progress" hidden><summary>Source status <span id="anime-progress-summary"></span></summary><div id="anime-source-status" aria-label="Search progress by source"></div></details>
+  <div id="anime-results" aria-busy="false"></div>
   <details id="anime-source-settings"><summary>Search sources <span id="anime-source-count"></span></summary>
     <p class="hint">Enable the sites you want checked. Edit a source when its domain changes. Search results do not guarantee that every episode can play or download.</p>
     <div id="anime-providers"></div>
@@ -20,7 +23,5 @@
       <div class="anime-options"><button type="submit" class="secondary">Save search source</button><button id="anime-source-reset" type="button" class="secondary">Clear form</button></div>
     </form><p id="anime-provider-message" role="status"></p>
   </details>
-  <p id="anime-status" role="status" aria-live="polite">Enter a title to get started.</p>
-  <div id="anime-source-status" aria-label="Search progress by source"></div>
-  <div id="anime-results" aria-busy="false"></div>
+
 </section>

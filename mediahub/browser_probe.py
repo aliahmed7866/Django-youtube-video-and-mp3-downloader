@@ -384,7 +384,30 @@ def choose_server(driver, state, server, frame_path=()):
         return str(exc)
 
 
-def discover(driver, url, scratch):
+@contextmanager
+def server_navigation(driver, player_path, server_path):
+    """Let a known server control replace only its active child player lineage."""
+    lineage = []
+    if player_path[:len(server_path)] == server_path:
+        lineage = [player_path[:depth] for depth in range(len(server_path) + 1, len(player_path) + 1)]
+    try:
+        for path in lineage:
+            switch_frame(driver, path)
+            driver.script('window.__mediaHubServerSwitchUntil = performance.now() + 2000')
+        switch_frame(driver, server_path)
+        yield
+    finally:
+        # The one-use allowance expires itself after two seconds. Keeping it
+        # until then also permits server controls that navigate asynchronously.
+        try:
+            switch_frame(driver, server_path)
+        except (RuntimeError, ValueError, requests.RequestException):
+            # A nested control can replace its own containing iframe. The next
+            # discovery iteration will reacquire that frame from the top page.
+            switch_frame(driver, [])
+
+
+def discover(driver, url, scratch, select=None):
     driver.stage = 'page'
     emit('page', f'Opening {url}; player discovery limit=35s.')
     main_window = driver.call('/window', method='GET')
@@ -403,7 +426,9 @@ def discover(driver, url, scratch):
     last_play_error = None
     seen_player = seen_video = False
     unrecordable_blob = False
+    rejected = set()
     while time.monotonic() < deadline:
+        candidate_pending = False
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
         frames = inspect_frames(driver)
@@ -481,6 +506,7 @@ def discover(driver, url, scratch):
             if (state['loaded'] and len(src) <= 8000 and src.startswith(('https://', 'http://'))
                     and not urlsplit(src).path.lower().endswith(('.ts', '.m4s'))):
                 candidates.setdefault(src, 1)
+            candidates = {u: rank for u, rank in candidates.items() if u not in rejected}
             if src.startswith(('blob:', 'data:video/', 'data:audio/')) and src not in tested_blobs:
                 tested_blobs.add(src)
                 size = load_blob(driver, state['video'])
@@ -492,6 +518,7 @@ def discover(driver, url, scratch):
             if state.get('readyState', 0) >= 2 and state.get('sourceKind') in ('blob', 'stream') and not candidates and not state['duration']:
                 unrecordable_blob = True
             if candidates:
+                candidate_pending = True
                 choice = min(candidates, key=candidates.get)
                 if choice != candidate_key:
                     candidate_key, first_seen = choice, time.monotonic()
@@ -500,14 +527,36 @@ def discover(driver, url, scratch):
                     if choice in frame_candidates:
                         emit('download', 'Manifest found in the player frame resource history.')
                     emit('download', f'Player source selected: {choice}')
-                    return {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0}
+                    result = {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0}
+                    if select is None:
+                        return result
+                    from .browser_transfer import InvalidManifestError
+                    started = time.monotonic()
+                    try:
+                        return select(result)
+                    except InvalidManifestError as exc:
+                        rejected.add(choice)
+                        emit('player', f'Skipping invalid manifest candidate {len(rejected)}/6: {exc}')
+                        if len(rejected) >= 6:
+                            raise InvalidManifestError('No valid media manifest after 6 rejected candidates. Try another episode source.') from None
+                        first_seen = candidate_key = playable_since = None
+                    finally:
+                        # Discovery time excludes transfer work. All candidates share
+                        # one transport deadline/byte budget and the outer process cap.
+                        deadline += time.monotonic() - started
+                    continue
             elif state['duration']:
+                first_seen = candidate_key = None
                 playable_since = playable_since or time.monotonic()
                 if time.monotonic() - playable_since >= 2:
                     record_playback(driver, state['video'], state['duration'], scratch, main_window, path)
                     inspect_frames(driver)
                     return {'title': title, 'source': 'blob'}
-        if time.monotonic() - server_wait >= 7 and server_attempts < 3:
+            else:
+                first_seen = candidate_key = playable_since = None
+        else:
+            first_seen = candidate_key = playable_since = None
+        if not candidate_pending and time.monotonic() - server_wait >= 7 and server_attempts < 3:
             alternatives = [(path, s, server) for path, s in frames for server in s['servers']
                             if (s['url'], server.get('key', server['label'])) not in switched
                             and not (s['locked'] or s.get('challenge') or s['encrypted'] or s['url'] in denied)]
@@ -515,9 +564,9 @@ def discover(driver, url, scratch):
                 path, state, server = alternatives[0]
                 server_attempts += 1
                 emit('player', f'Trying alternative server {server_attempts}/3; control={server.get("kind", "button")}; nested depth={len(path)}.')
-                switch_frame(driver, path)
                 eligible_after = time.monotonic()
-                error = choose_server(driver, state, server, path)
+                with server_navigation(driver, players[0][0] if players else [], path):
+                    error = choose_server(driver, state, server, path)
                 if error:
                     emit('player', f'Server selection did not complete: {error}.')
                 switched.add((state['url'], server.get('key', server['label'])))
@@ -526,6 +575,9 @@ def discover(driver, url, scratch):
                 first_seen = playable_since = candidate_key = None
                 server_wait = time.monotonic()
         time.sleep(.25)
+    if rejected:
+        from .browser_transfer import InvalidManifestError
+        raise InvalidManifestError(f'No valid media manifest after rejecting {len(rejected)} candidate(s) and trying {server_attempts} alternative servers. Try another episode source.')
     if last_play_error == 'element click intercepted':
         raise ValueError('Browser could not activate Play: another element kept covering the control. '
                          'No recognised removable overlay cleared the obstruction. See Diagnostics.')
@@ -562,16 +614,29 @@ def probe(url, scratch, kind=None, quality=None):
         raise ValueError(NEED_BROWSER)
     emit('browser_start', f'Browser: {binary}; {binary_version(binary)}. Driver: {executable}; {binary_version(executable)}.')
     with public_proxy_server(urlsplit(url).port) as proxy, browser_session(binary, executable, proxy.server_address[1], scratch) as driver:
-        result = discover(driver, url, scratch)
-        if kind and result.get('manifest'):
-            from .browser_transfer import download_manifest
+        transport = None
+
+        def selected(result):
+            nonlocal transport
+            if not kind or not result.get('manifest'):
+                return result
+            from .browser_transfer import BrowserTransport, download_manifest
             from .public_download import MAX_BYTES
-            proxy.allow_media_transfer(MAX_BYTES)
+            if transport is None:
+                proxy.allow_media_transfer(MAX_BYTES)
+                transport = BrowserTransport(driver)
             with redirect_stdout(sys.stderr):
-                paths = download_manifest(driver, result['source'], kind, quality, scratch)
+                paths = download_manifest(driver, result['source'], kind, quality, scratch, transport=transport)
             return {'title': result['title'], 'source': 'files', 'paths': [str(p.relative_to(scratch)) for p in paths]}
-        save_browser_session(driver, result, scratch)
-        return result
+
+        try:
+            result = discover(driver, url, scratch, select=selected if kind else None)
+            if result['source'] != 'files':
+                save_browser_session(driver, result, scratch)
+            return result
+        finally:
+            if transport is not None:
+                transport.close()
 
 
 def check(scratch):

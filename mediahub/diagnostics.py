@@ -67,12 +67,53 @@ def append_event(path, stage, message, **fields):
         pass
 
 
-def read_log(path):
+def _attempt_start(line):
+    if line.startswith(b'DIAG:'):
+        try:
+            entry = json.loads(line[5:])
+            return (isinstance(entry, dict) and entry.get('stage') == 'setup'
+                    and isinstance(entry.get('message'), str)
+                    and entry['message'].startswith('Download started.'))
+        except (ValueError, UnicodeDecodeError):
+            return False
+    # Some older/exported logs already have their event timestamps formatted.
+    return bool(re.match(rb'^\[[^\]\r\n]+\] Checking download setup: Download started\.', line))
+
+
+def _latest_attempt(raw, truncated):
+    lines = raw.splitlines(keepends=True)
+    starts = [index for index, line in enumerate(lines) if _attempt_start(line)]
+    if starts:
+        if truncated:
+            notice = '[Showing latest download attempt. Earlier log content omitted; total attempt count unavailable in retained tail.]'
+        else:
+            omitted = len(starts) - 1
+            notice = (f'[Showing latest download attempt. Earlier attempts omitted: {omitted}.]'
+                      if omitted else '[Showing latest download attempt.]')
+        return notice.encode() + b'\n' + b''.join(lines[starts[-1]:])
+    if truncated:
+        # Never join an old run's beginning to an unrelated run's final error.
+        notice = '[Middle of long log omitted; showing retained tail only. Latest download attempt start not retained.]'
+        return notice.encode() + b'\n' + raw
+    return raw
+
+
+def read_log(path, latest_attempt=False):
     try:
         with path.open('rb') as stream:
             size = stream.seek(0, os.SEEK_END)
             stream.seek(0)
-            if size <= LOG_LIMIT:
+            if latest_attempt:
+                truncated = size > LOG_LIMIT
+                offset = max(0, size - LOG_LIMIT)
+                stream.seek(max(0, offset - 1))
+                line_boundary = not offset or stream.read(1) == b'\n'
+                raw = stream.read(LOG_LIMIT)
+                if truncated and not line_boundary:
+                    # The first bytes may be the middle of a JSON event or URL.
+                    raw = raw.split(b'\n', 1)[-1] if b'\n' in raw else b''
+                raw = _latest_attempt(raw, truncated)
+            elif size <= LOG_LIMIT:
                 raw = stream.read(LOG_LIMIT)
             else:
                 beginning = stream.read(8192).rsplit(b'\n', 1)[0]
@@ -145,7 +186,7 @@ def report(store, job=None, workers=None):
                       f'Status: {job["status"]}', f'Last stage: {STAGES.get(job.get("stage"), "Not recorded (older job or waiting)")}',
                       f'Stage began (UTC): {datetime.fromtimestamp(job["stage_at"], timezone.utc).isoformat(timespec="seconds") if job.get("stage_at") else "not recorded"}',
                       f'Error: {job["error"] or "none"}', '', 'DOWNLOAD LOG',
-                      read_log(store.root / 'downloads' / job['id'] / 'download.log')])
+                      read_log(store.root / 'downloads' / job['id'] / 'download.log', latest_attempt=True)])
     check = store.root / 'browser-check.log'
     if check.exists():
         lines.extend(['', 'LAST BROWSER SETUP CHECK', read_log(check)])
