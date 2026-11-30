@@ -152,7 +152,7 @@ def network_sources(driver, sources, requests_by_url, denied):
         status = int(res['status'])
         kind = p.get('type')
         if kind in ('Document', 'Media') and status in (401, 402, 403):
-            denied.add(res['url'])
+            denied[res['url']] = status
         if kind in ('Document', 'Media') and status >= 400:
             emit(driver.stage, f'HTTP {status} for {res["url"]} ({kind}).')
         if status not in (200, 206):
@@ -290,7 +290,7 @@ def discover(driver, url, scratch):
     emit('page', f'Opening {url}; player discovery limit=35s.')
     main_window = driver.call('/window', method='GET')
     driver.call('/url', {'url': public_page(url)})
-    sources, requests_by_url, played, tested_blobs, denied = {}, {}, {}, set(), set()
+    sources, requests_by_url, played, tested_blobs, denied = {}, {}, {}, set(), {}
     deadline = time.monotonic() + 35
     first_seen = None
     playable_since = None
@@ -316,8 +316,10 @@ def discover(driver, url, scratch):
                 emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}.')
         if root.get('challenge'):
             raise ValueError('The site is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
-        if root['locked'] or root['url'] in denied:
+        if root['locked']:
             raise ValueError(ACCESS)
+        if root['url'] in denied:
+            raise ValueError(f'The page request was rejected (HTTP {denied[root["url"]]}).')
         # Prefer a visible video to a button. Only operate one player per job.
         players = sorted(((path, s) for path, s in frames if s['video']),
                          key=lambda entry: (entry[1]['loaded'], entry[1]['area']), reverse=True)
@@ -334,8 +336,12 @@ def discover(driver, url, scratch):
             summary_at, last_summary = time.monotonic(), summary
         if players:
             path, state = players[0]
-            if state['locked'] or state['url'] in denied or (state['src'] in denied and not state['advertising']):
+            if state['locked']:
                 raise ValueError(ACCESS)
+            if state['url'] in denied:
+                raise ValueError(f'The player page request was rejected (HTTP {denied[state["url"]]}).')
+            if state['src'] in denied and not state['advertising']:
+                raise ValueError(f'Media request rejected (HTTP {denied[state["src"]]}).')
             if state['encrypted']:
                 raise ValueError(DRM)
             switch_frame(driver, path)

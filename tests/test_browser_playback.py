@@ -125,10 +125,13 @@ def player_site(tmp_path_factory):
         def do_GET(self):
             path = urlsplit(self.path).path
             hits.append(path)
-            if path == '/code/cookie':
+            if path in ('/code/cookie', '/recover-media.js'):
                 browser_agents.add(self.headers.get('User-Agent'))
             if path in ('/gated','/ad-403'):
                 self.send_error(403)
+                return
+            if path.startswith('/rejected-media-'):
+                self.send_error(int(path.rsplit('-', 1)[1]))
                 return
             if path == '/initial-redirect':
                 self.send_response(302)
@@ -138,12 +141,25 @@ def player_site(tmp_path_factory):
             if path == '/session-stream' and ('visitor=public-demo' not in self.headers.get('Cookie','') or '/cookie' not in self.headers.get('Referer','') or self.headers.get('User-Agent') not in browser_agents):
                 self.send_error(403)
                 return
+            if path == '/recovered-stream' and ('visitor=public-demo' not in self.headers.get('Cookie', '') or '/transfer-403' not in self.headers.get('Referer', '') or self.headers.get('User-Agent') not in browser_agents):
+                self.send_error(403)
+                return
             if path == '/source-list':
                 body = (root / 'stream.m3u8').read_bytes()
                 mime = 'application/vnd.apple.mpegurl'
             elif path == '/stream0.ts':
                 body = (root / 'stream0.ts').read_bytes()
                 mime = 'video/mp2t'
+            elif path.startswith('/transfer-'):
+                status = int(path.split('-')[1])
+                body = (f'<title>Recovered clip</title><video id=v muted controls preload="none" src="/rejected-media-{status}"></video>'
+                        '<script src="/recover-media.js"></script>').encode()
+                mime = 'text/html'
+            elif path == '/recover-media.js':
+                # The ordinary HTML extractor sees the rejected URL. A fresh public
+                # browser session gets the current source and visitor cookie.
+                body = b"document.cookie='visitor=public-demo; path=/; secure';v.src=location.pathname.endsWith('-refused')?'/rejected-media-403':'/recovered-stream';"
+                mime = 'application/javascript'
             elif path == '/servers':
                 body=b'<title>Episode</title><button data-server id=s>Server 2</button><iframe id=f src="/empty-player"></iframe><script src="/servers.js"></script>'
                 mime='text/html'
@@ -186,7 +202,7 @@ def player_site(tmp_path_factory):
                 body = ("p.onclick=async e=>{if(!e.isTrusted)return; const v=document.createElement('video');"
                         "host.append(v);v.muted=true;" + scripts[path.split('/')[-1]] + '}').encode()
                 mime = 'application/javascript'
-            elif path in ('/stream', '/bytes', '/session-stream', '/advert-stream'):
+            elif path in ('/stream', '/bytes', '/session-stream', '/advert-stream', '/recovered-stream'):
                 body = advert.read_bytes() if path == '/advert-stream' else clip
                 mime = 'application/octet-stream' if path == '/bytes' else 'video/webm'
             else:
@@ -279,4 +295,39 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     if mode in ('pre_roll', 'skip_ad'):
         assert '/advert-stream' in hits and '/stream' in hits
         assert next(s for s in json.loads(probe)['streams'] if s['codec_type'] == 'video')['width'] == 128
+    assert not list(tmp_path.glob('tmp*'))
+
+
+@pytest.mark.parametrize('page', ['transfer-403', 'transfer-403-refused', 'transfer-401', 'transfer-402'])
+def test_media_http_rejection_fallback(page, player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    # Exercise the CLI's error handling with the same fixture-only socket guard.
+    result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', '360',
+                             str(tmp_path), f'https://media.example.org/{page}'],
+                            env=env, capture_output=True, text=True, timeout=80)
+    assert 'Traceback' not in result.stderr, result.stderr
+    assert f'/rejected-media-{page.split("-")[1]}' in hits
+    if page.startswith('transfer-403'):
+        assert result.stdout.count('BROWSING:') == 1, result.stderr
+        assert 'Trying the original page once' in result.stderr
+        assert '/recover-media.js' in hits
+    else:
+        assert 'BROWSING:' not in result.stdout
+        assert '/recover-media.js' not in hits
+    if page == 'transfer-403':
+        assert result.returncode == 0, (result.stderr, hits)
+        assert hits.count('/recovered-stream') >= 2  # browser playback + native transfer
+        saved = next(tmp_path.glob('*.mp4'))
+        streams = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-of', 'json', '-show_streams', str(saved)]))['streams']
+        assert {s['codec_name'] for s in streams} == {'h264', 'aac'}
+        assert next(s for s in streams if s['codec_type'] == 'video')['width'] == 128
+    else:
+        assert result.returncode != 0
+        assert 'Media request rejected (HTTP ' in result.stderr
+        assert not list(tmp_path.glob('*.mp4'))
+        message = friendly_error(result.stderr)
+        expected = 'media server refused' if page.endswith('refused') else 'permission'
+        assert expected in message, (message, result.stderr)
     assert not list(tmp_path.glob('tmp*'))

@@ -12,6 +12,7 @@ from urllib.parse import urljoin
 from yt_dlp import YoutubeDL
 from yt_dlp.extractor.generic import GenericIE
 from yt_dlp.globals import plugin_dirs
+from yt_dlp.networking.exceptions import HTTPError
 from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError, sanitize_filename, smuggle_url
 
 from .links import public_ip, public_page
@@ -21,6 +22,13 @@ MAX_BYTES = 2 * 1024**3
 # Local postprocessing accepts media containers, never playlist or concat instructions.
 MEDIA_INPUT = ['-protocol_whitelist', 'file', '-format_whitelist',
                'mov,matroska,webm,mpegts,mpeg,mpegvideo,flv,avi,asf,ogg,aac,mp3,flac,wav,ac3,eac3']
+
+
+class MediaTransferError(ValueError):
+    """An HTTP rejection after extraction succeeded, not an inaccessible page."""
+    def __init__(self, status):
+        self.status = status
+        super().__init__(f'Media request rejected (HTTP {status}).')
 
 
 class PlayerFrame(HTMLParser):
@@ -148,7 +156,13 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
             path = scratch / f'source-{index}'
             stream = {**info, **fmt}
             stream.pop('requested_formats', None)
-            success, _ = ydl.dl(str(path), stream)
+            try:
+                success, _ = ydl.dl(str(path), stream)
+            except (HTTPError, DownloadError) as exc:
+                cause = exc.exc_info[1] if isinstance(exc, DownloadError) and exc.exc_info else exc
+                if isinstance(cause, HTTPError):
+                    raise MediaTransferError(cause.status) from None
+                raise
             if not success or not path.is_file():
                 raise ValueError('The source download was incomplete or exceeded the 2 GB limit.')
             paths.append(path)
@@ -232,8 +246,16 @@ def main(kind, quality, directory, url, mode='extract'):
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         scratch = Path(tmp)
         if mode == 'extract':
+            extracted = scratch / 'extracted'
+            extracted.mkdir()
             try:
-                title, paths = fetch(url, kind, quality, scratch)
+                title, paths = fetch(url, kind, quality, extracted)
+            except MediaTransferError as exc:
+                if exc.status != 403:
+                    raise
+                emit('browser_start', 'Extracted media request rejected (HTTP 403). '
+                     'Trying the original page once in a fresh anonymous browser session.')
+                mode = 'browser'
             except DownloadError as exc:
                 cause = exc.exc_info[1] if exc.exc_info else None
                 no_formats = isinstance(cause, ExtractorError) and cause.cause is None and re.fullmatch(
@@ -249,7 +271,10 @@ def main(kind, quality, directory, url, mode='extract'):
                 title, paths = result['title'] or 'Video', [scratch / 'browser-media']
             else:
                 candidate = public_page(result['source'])
-                title, paths = fetch(candidate, kind, quality, scratch, result['referer'],
+                # Never resume files from the rejected source with a different URL.
+                browser_download = scratch / 'browser-download'
+                browser_download.mkdir()
+                title, paths = fetch(candidate, kind, quality, browser_download, result['referer'],
                                      scratch / 'browser-cookies.txt', result.get('user_agent'))
                 title = result['title'] or title
             print('TITLE:' + json.dumps(title), flush=True)
@@ -265,10 +290,14 @@ def main(kind, quality, directory, url, mode='extract'):
         print('RESULT:' + json.dumps({'title': title, 'filepath': str(output)}), flush=True)
 
 
-if __name__ == '__main__':
+def cli():
     try:
         main(*sys.argv[1:])
     except subprocess.TimeoutExpired:
         sys.exit("ERROR: Browser playback timed out.")
-    except (ValueError, OSError, DownloadError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, DownloadError, HTTPError, subprocess.CalledProcessError) as exc:
         sys.exit(f'ERROR: {exc}')
+
+
+if __name__ == '__main__':
+    cli()
