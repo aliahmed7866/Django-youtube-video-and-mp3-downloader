@@ -1,0 +1,79 @@
+"""Local, seekable playback and ordered ready-episode playlists for VLC."""
+import re
+from xml.etree import ElementTree as ET
+
+from flask import abort, render_template, request, url_for
+
+
+def ready_path(store, job):
+    if not job or job['status'] != 'complete' or not job['filename']:
+        return None
+    if not re.fullmatch(r'[a-f0-9]{32}', job['id']):
+        return None
+    try:
+        path = (store.root / job['filename']).resolve()
+        directory = store.root / 'downloads' / job['id']
+        if path.is_relative_to(directory) and path.is_file():
+            return path
+    except (OSError, RuntimeError):
+        pass
+    return None
+
+
+def xml_text(value):
+    # XML 1.0 excludes control characters, even when stored in a source title.
+    return ''.join(c for c in value if c in '\t\n\r' or
+                   '\u0020' <= c <= '\ud7ff' or '\ue000' <= c <= '\ufffd' or
+                   '\U00010000' <= c <= '\U0010ffff')
+
+
+def install_vlc(app, store):
+    def series(ident):
+        with store.connect() as db:
+            group = db.execute('SELECT name FROM batches WHERE id=?', (ident,)).fetchone()
+        if not group:
+            abort(404)
+        jobs = store.batch_jobs(ident)
+        return group['name'], jobs, [job for job in jobs if ready_path(store, job)]
+
+    @app.get('/api/series/<ident>/playlist.xspf')
+    def vlc_playlist(ident):
+        title, _, jobs = series(ident)
+        if not jobs:
+            return 'No saved episodes are ready. Finish a download, then open the playlist again.', 409
+        playlist = ET.Element('playlist', {'version': '1', 'xmlns': 'http://xspf.org/ns/0/'})
+        ET.SubElement(playlist, 'title').text = xml_text(title)
+        tracks = ET.SubElement(playlist, 'trackList')
+        for job in jobs:
+            track = ET.SubElement(tracks, 'track')
+            ET.SubElement(track, 'location').text = url_for('file', ident=job['id'], play=1, _external=True)
+            ET.SubElement(track, 'title').text = xml_text(job['episode_label'] or job['title'] or 'Episode')
+        response = app.response_class(ET.tostring(playlist, encoding='utf-8', xml_declaration=True),
+                                      mimetype='application/xspf+xml')
+        disposition = 'attachment' if request.args.get('download') == '1' else 'inline'
+        response.headers['Content-Disposition'] = f'{disposition}; filename="mediahub-{ident}.xspf"'
+        return response
+
+    @app.get('/vlc/<kind>/<ident>')
+    def vlc_help(kind, ident):
+        if not re.fullmatch(r'[a-f0-9]{32}', ident):
+            abort(404)
+        audio = False
+        if kind == 'jobs':
+            job = store.get(ident)
+            if not job:
+                abort(404)
+            title = job['title'] or job['episode_label'] or 'Your download'
+            ready, total = int(ready_path(store, job) is not None), 1
+            audio = job['kind'] == 'audio'
+            media_url = url_for('file', ident=ident, play=1, _external=True)
+            save_url = url_for('file', ident=ident)
+        elif kind == 'series':
+            title, jobs, playable = series(ident)
+            ready, total = len(playable), len(jobs)
+            media_url = url_for('vlc_playlist', ident=ident, _external=True)
+            save_url = url_for('vlc_playlist', ident=ident, download=1)
+        else:
+            abort(404)
+        return render_template('vlc.html', kind=kind, ident=ident, title=title, ready=ready,
+                               total=total, audio=audio, media_url=media_url, save_url=save_url)

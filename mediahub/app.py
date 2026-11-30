@@ -15,6 +15,7 @@ from .editor import install_editor
 from .browser_probe import browser_tools
 from .diagnostics import STAGES, check_browser, report
 from .series import install_series, entries_from
+from .vlc import install_vlc, ready_path
 
 
 def youtube_url(raw):
@@ -247,10 +248,8 @@ def create_app(data_dir=None):
     @app.get('/api/jobs/<ident>/file')
     def file(ident):
         job = store.get(ident)
-        if not job or job['status'] != 'complete' or not job['filename']:
-            abort(404)
-        path = (root / job['filename']).resolve()
-        if not path.is_relative_to(root / 'downloads' / ident) or not path.is_file():
+        path = ready_path(store, job)
+        if path is None:
             abort(404)
         return send_file(path, as_attachment=request.args.get('play') != '1', download_name=path.name, conditional=True)
 
@@ -272,5 +271,6 @@ def create_app(data_dir=None):
     from .anime_search import install_anime
     install_anime(app, store)
     install_series(app, store, media_url)
+    install_vlc(app, store)
     install_editor(app, root)
     return app

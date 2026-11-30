@@ -21,6 +21,32 @@ The installer preserves existing registry entries and backs up the registry befo
 
 ## Everyday use
 
+### Watch in VLC
+
+Install VLC for Android, then tap **Open in VLC** on a ready download or in its preview.
+For a saved series, **Play ready episodes in VLC** opens an XSPF playlist in queue order.
+Only complete downloads whose files still exist are included. Reopen the playlist after more
+episodes finish; VLC does not automatically add later downloads to an already opened playlist.
+
+The browser hands VLC a local HTTP link with seeking support. Keep Termux and Media Hub
+running while watching. No copy into Android shared storage is needed. **VLC playlist / help**
+offers a copyable playback link and a downloadable playlist. If Android does not open VLC,
+paste the link into VLC's **New stream / Open network stream** on the same device. On desktop,
+the VLC button opens these instructions. A saved playlist still refers to this running instance.
+For playback after stopping the service, use **Save file** and open that saved file in VLC.
+
+This handoff plays finished downloads, including the Sub/Dub version you selected. Browser-bound
+source streams continue through the existing downloader; source page links and temporary browser
+cookies are not exported to VLC. External subtitle downloads are not added.
+
+Android handoff follows [Chrome's intent URI documentation](https://developer.chrome.com/docs/android/intents)
+and VLC's [published Android intent filters](https://github.com/videolan/vlc-android/blob/master/application/vlc-android/AndroidManifest.xml).
+The app uses a real tapped link, with a local fallback page if VLC cannot launch. Native Android
+app launch requires verification on the phone; automated tests cover intent construction, fallback
+UI, playlist ordering and HTTP seeking without browser cookies.
+
+### Save media
+
 Paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. The queue downloads one job at a time. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in the collection.
 
 For sites beyond YouTube, TikTok, Instagram and X, Media Hub tries yt-dlp’s site-specific and generic extractors. These can find HTML video players, supported embeds, direct media files and unprotected on-demand HLS/DASH streams. If the extractor finds no video, Media Hub also checks one iframe labelled as a player. On a page with multiple entries Media Hub takes the first. If you want a particular video, share its own player page. A site must expose media the extractor can read anonymously. Login, paywalls, DRM, live broadcasts and some custom players prevent downloading.
