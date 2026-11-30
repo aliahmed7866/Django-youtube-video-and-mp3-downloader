@@ -13,5 +13,6 @@ jobs:
       - run: python -m pytest -q
       - run: node --test tests/timeline_model.test.cjs
       - run: node --check mediahub/static/editor.js
+      - run: node --check mediahub/player_inspect.js
       - run: node --check mediahub/static/app.js && node --check mediahub/static/series.js && node --check mediahub/series_discover.js && node --check mediahub/player_clear_overlay.js
       - run: bash -n termux/install-service.sh termux/update.sh

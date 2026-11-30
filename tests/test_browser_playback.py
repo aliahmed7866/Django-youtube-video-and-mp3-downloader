@@ -78,7 +78,7 @@ def player_site(tmp_path_factory):
     # short-lived test key in this fixture's browser and HTTPS downloader.
     key, cert = root / 'test.key', root / 'test.pem'
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
-                    '-subj', '/CN=media.example.org', '-addext', 'subjectAltName=DNS:media.example.org',
+                    '-subj', '/CN=media.example.org', '-addext', 'subjectAltName=DNS:media.example.org,DNS:www.blogger.com',
                     '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
     pubkey = subprocess.check_output(['openssl', 'pkey', '-in', str(key), '-pubout', '-outform', 'DER'])
     pin = base64.b64encode(hashlib.sha256(pubkey).digest()).decode()
@@ -125,6 +125,9 @@ def player_site(tmp_path_factory):
         def do_GET(self):
             path = urlsplit(self.path).path
             hits.append(path)
+            if path == '/video.g' and 'denied=1' in self.path:
+                self.send_error(403)
+                return
             if path in ('/code/cookie', '/recover-media.js'):
                 browser_agents.add(self.headers.get('User-Agent'))
             if path in ('/gated','/ad-403'):
@@ -175,6 +178,37 @@ def player_site(tmp_path_factory):
                 mime = 'text/html'
             elif path == '/named-servers.js':
                 body = b"dub.onclick=()=>{f.src='/wrong-language'};sub.onclick=()=>{f.src='/lazy';sub.querySelector('a').classList.add('active')}"
+                mime = 'application/javascript'
+            elif path in ('/theme-servers', '/select-servers'):
+                choices = '''<div class="gov-multipart"><span class="gov-the-embed active" data-index="0">HD 1</span>
+                  <span class="gov-the-embed" data-index="1">HD 2</span><span class="gov-the-embed" data-index="2">HD 3</span></div>'''
+                if path == '/select-servers':
+                    choices = '''<select class="mirror"><option value="">Select server</option>
+                      <optgroup data-type="sub"><option value="one" selected>HD 1</option><option value="two">HD 2</option><option value="three">HD 3</option></optgroup>
+                      <optgroup data-type="dub"><option value="dub">Dub HD 1</option></optgroup></select>'''
+                body = ('<title>Episode</title>'+choices+'<iframe id=f src="/empty-player"></iframe><script src="/theme-servers.js"></script>').encode()
+                mime = 'text/html'
+            elif path == '/theme-servers.js':
+                body = b'''const choose=n=>{f.src=n===2?'/blogger-frame':n===1?'/still-empty':n===0?'/revisited-server':'/wrong-language'};
+                  document.querySelectorAll('.gov-the-embed').forEach((s,i)=>s.onclick=e=>{if(!e.isTrusted)return;
+                    document.querySelector('.gov-the-embed.active')?.classList.remove('active');s.classList.add('active');choose(i)});
+                  const select=document.querySelector('select.mirror');if(select)select.onchange=()=>choose(select.selectedIndex-1);'''
+                mime = 'application/javascript'
+            elif path == '/still-empty':
+                body = b'<p>This server is temporarily unavailable.</p>'
+                mime = 'text/html'
+            elif path in ('/blogger-frame','/blogger-browser','/blogger-denied'):
+                query = 'denied=1' if path == '/blogger-denied' else 'token=fixture'
+                body = f'<title>Episode</title><iframe width="640" height="360" src="https://www.blogger.com/video.g?{query}"></iframe>'.encode()
+                mime = 'text/html'
+            elif path == '/video.g':
+                # Current Blogger video.g markup: poster click creates the player.
+                body = b'''<title>Blogger video player</title><style>main{width:500px;height:280px;background:#222}.ppVepb{width:50px;height:50px}</style>
+                  <main class="iLXc1d" jsaction="click:VBI3xc"><div class="fWUOAc"></div><div class="ppVepb"></div></main><script src="/blogger.js"></script>'''
+                mime = 'text/html'
+            elif path == '/blogger.js':
+                body = b'''document.querySelector('main').onclick=e=>{if(!e.isTrusted)return;
+                  const v=document.createElement('video');v.muted=true;v.controls=true;document.querySelector('main').replaceWith(v);v.src='/stream';v.play()};'''
                 mime = 'application/javascript'
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
@@ -276,14 +310,14 @@ from mediahub import browser_network, public_download
 port = int(os.environ['MEDIAHUB_FIXTURE_PORT'])
 orig = socket.getaddrinfo
 def lookup(host, remote_port, *args, **kwargs):
-    if host == 'media.example.org':
+    if host in ('media.example.org','www.blogger.com'):
         return orig('127.0.0.1', port, *args, **kwargs)
     return orig(host, remote_port, *args, **kwargs)
 socket.getaddrinfo = lookup
 guard = public_download.check_connect
 public_download.check_connect = lambda addr: None if addr[:2] == ('127.0.0.1', port) else guard(addr)
 dial = browser_network.dial_public
-browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0.1',port)) if host == 'media.example.org' else dial(host,p)
+browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0.1',port)) if host in ('media.example.org','www.blogger.com') else dial(host,p)
 """)
     try:
         yield {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
@@ -297,12 +331,13 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
                                   'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers',
-                                  'overlay-frame','overlay-reinserted','overlay-dialog','overlay-logo','challenge-frame'])
+                                  'overlay-frame','overlay-reinserted','overlay-dialog','overlay-logo','challenge-frame',
+                                  'blogger-frame','blogger-browser','theme-servers','select-servers'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
     result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', '360',
-                             str(tmp_path), f'https://media.example.org/{mode}'],
+                             str(tmp_path), f'https://media.example.org/{mode}', 'browser' if mode == 'blogger-browser' else 'extract'],
                             env=env, capture_output=True, text=True, timeout=80)
     if mode == 'gated':
         assert result.returncode and 'BROWSING:' not in result.stdout
@@ -344,10 +379,27 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert 'clicking an exposed part' in result.stderr
     if mode == 'named-servers':
         assert '/wrong-language' not in hits
+    if mode in ('blogger-frame','blogger-browser','theme-servers','select-servers'):
+        assert 'player kind=blogger-poster' in result.stderr
+    if mode == 'blogger-frame':
+        assert 'Blogger extractor could not read the current player layout' in result.stderr
+    if mode in ('theme-servers','select-servers'):
+        assert '/still-empty' in hits and '/wrong-language' not in hits and '/revisited-server' not in hits
+        assert 'Trying alternative server 2/3' in result.stderr
+        assert 'Trying alternative server 3/3' not in result.stderr
     if mode in ('pre_roll', 'skip_ad'):
         assert '/advert-stream' in hits and '/stream' in hits
         assert next(s for s in json.loads(probe)['streams'] if s['codec_type'] == 'video')['width'] == 128
     assert not list(tmp_path.glob('tmp*'))
+
+
+def test_blogger_access_rejection_is_not_a_layout_retry(player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable,'-c','from mediahub.public_download import cli; cli()','video','360',str(tmp_path),
+                             'https://media.example.org/blogger-denied'],env=env,capture_output=True,text=True,timeout=30)
+    assert result.returncode and 'HTTP Error 403' in result.stderr
+    assert 'BROWSING:' not in result.stdout and '/stream' not in hits
 
 
 def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_path):

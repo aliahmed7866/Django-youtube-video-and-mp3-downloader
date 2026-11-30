@@ -13,7 +13,7 @@ from yt_dlp import YoutubeDL
 from yt_dlp.extractor.generic import GenericIE
 from yt_dlp.globals import plugin_dirs
 from yt_dlp.networking.exceptions import HTTPError
-from yt_dlp.utils import DownloadError, ExtractorError, UnsupportedError, sanitize_filename, smuggle_url
+from yt_dlp.utils import DownloadError, ExtractorError, RegexNotFoundError, UnsupportedError, sanitize_filename, smuggle_url
 
 from .links import public_ip, public_page
 from .diagnostics import emit
@@ -260,8 +260,11 @@ def main(kind, quality, directory, url, mode='extract'):
                 cause = exc.exc_info[1] if exc.exc_info else None
                 no_formats = isinstance(cause, ExtractorError) and cause.cause is None and re.fullmatch(
                     r'No (?:video )?formats found[.!]?', cause.orig_msg, re.I)
-                if not isinstance(cause, UnsupportedError) and not no_formats:
+                blogger_layout = isinstance(cause, RegexNotFoundError) and cause.ie == 'blogger.com'
+                if not isinstance(cause, UnsupportedError) and not no_formats and not blogger_layout:
                     raise
+                if blogger_layout:
+                    emit('browser_start', 'Blogger extractor could not read the current player layout. Trying the original page in an anonymous browser.')
                 mode = 'browser'
         if mode == 'browser':
             fetching = False

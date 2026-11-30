@@ -81,6 +81,10 @@ def friendly_error(message):
         return 'Enable browser playback in Termux, then retry this player. See Browser playback below.'
     if 'browser could not activate play' in lower:
         return 'The player loaded, but another element kept blocking Play. Open Diagnostics for the click and overlay details.'
+    if 'no recognised player controls during discovery' in lower:
+        return 'No video or recognised Play control appeared. Try another episode source and share its page link with Diagnostics.'
+    if 'player controls were found, but no video appeared' in lower:
+        return 'Media Hub found player controls, but the video did not load. Open Diagnostics to see the player and server attempts, or change the episode source.'
     if 'browser found no reusable video' in lower:
         return 'Browser playback found no reusable video within its search window. Open Diagnostics to see whether the page or player loaded; you can also import an Android screen recording.'
     if 'browser playback could not start' in lower or 'session not created' in lower or 'browser playback timed out' in lower:

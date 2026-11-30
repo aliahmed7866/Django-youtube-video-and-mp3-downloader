@@ -21,6 +21,25 @@ Domain names and Reddit recommendations are not compatibility tests.
 
 ## Player handling
 
+The later `animepahe.ch` report on revision `287ab71` shows a fully loaded
+Blogger frame with no detected video, Play control or alternative server.
+Inspection of public episode HTML and its theme script found custom
+`.gov-multipart .gov-the-embed[data-index]` HD labels and a `select.mirror`
+variant. Blogger's public `video.g` HTML now starts with a clickable poster
+(`main[jsaction]` containing `.fWUOAc` and `.ppVepb`) without a button role or
+Play label. These structures are now recognised; the poster selector is
+restricted to Blogger's video page. Normal page handlers perform playback and
+server changes. Media Hub does not decode embedded source markup itself.
+
+The installed yt-dlp Blogger extractor still expects the older `VIDEO_CONFIG`
+layout. Auto mode now permits one browser fallback for that extractor's
+missing-layout error, keeping HTTP rejection handling separate. This upstream
+layout change is also documented in [yt-dlp issue 16461](https://github.com/yt-dlp/yt-dlp/issues/16461).
+Browser fixtures verify both Auto and Browser mode, two unsuccessful server
+choices followed by working playback, and no repeat of the initial server.
+The exact submitted episode URL remains redacted, so this is not an
+end-to-end verification of that live episode.
+
 The submitted log from revision `4f628c8` shows the blank click-catcher was
 cleared, then an empty-alt player logo intercepted clicks at the centre of a
 custom `media-play-button`. The update samples exposed points inside that same
