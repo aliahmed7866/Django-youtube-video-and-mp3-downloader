@@ -121,3 +121,42 @@ def test_partial_dialog_does_not_use_uncovered_corners(controls_driver):
     driver = controls_driver
     control = show(driver, '<div role="dialog" style="position:absolute;left:170px;top:110px;width:60px;height:40px;z-index:99999">Confirm</div>', button_style='width:200px;height:60px;')
     assert driver.script(browser_probe.CLEAR_OVERLAY, control)['point'] is None
+
+
+def test_unlabelled_poster_is_not_clicked_on_unrelated_sites(controls_driver):
+    driver = controls_driver
+    driver.script('''document.body.innerHTML='<main jsaction="click:VBI3xc" style="width:500px;height:280px"><div class="fWUOAc"></div><div class="ppVepb"></div></main>';''')
+    state = driver.script(browser_probe.INSPECT)
+    assert state['button'] is None and state['playerKind'] == 'none'
+
+
+def test_theme_server_controls_exclude_forms_ads_and_other_language(controls_driver):
+    driver = controls_driver
+    driver.script('''document.body.innerHTML=`<div class="gov-multipart" data-type="sub">
+      <span class="gov-the-embed active" data-index="0">HD 1</span><span class="gov-the-embed" data-index="1">HD 2</span></div>
+      <div class="gov-multipart" data-type="dub"><span class="gov-the-embed" data-index="2">Dub</span></div>
+      <form><div class="gov-multipart"><span class="gov-the-embed" data-index="3">Form</span></div></form>
+      <div class="ad-container gov-multipart"><span class="gov-the-embed" data-index="4">Advert</span></div>`;''')
+    state = driver.script(browser_probe.INSPECT)
+    assert [server['label'] for server in state['servers']] == ['HD 2']
+    assert len(state['activeServers']) == 1
+    assert state['servers'][0]['key'] not in state['activeServers']
+
+
+@pytest.mark.parametrize('covered', [False, True])
+def test_native_server_select_uses_change_event_and_respects_overlay(controls_driver, covered):
+    driver = controls_driver
+    driver.script('''document.body.innerHTML=`<select class="mirror"><option value="1">HD 1</option><option value="2">HD 2</option></select>`;
+      window.__changed=false;document.querySelector('select').onchange=e=>window.__changed=e.type==='change';''')
+    if covered:
+        driver.script('''const overlay=document.createElement('div');overlay.setAttribute('role','dialog');overlay.style='position:fixed;inset:0;z-index:9999;background:white';document.body.append(overlay);''')
+    state = driver.script(browser_probe.INSPECT)
+    assert len(state['servers']) == 1
+    result = browser_probe.choose_server(driver, state, state['servers'][0])
+    assert result == ('element click intercepted' if covered else None)
+    assert driver.script('return window.__changed') == (not covered)
+
+
+def test_no_player_and_player_without_video_have_distinct_advice():
+    assert 'No video or recognised Play control' in friendly_error('ERROR: Browser found no reusable video. No recognised player controls during discovery; tried 2 alternative servers.')
+    assert 'video did not load' in friendly_error('ERROR: Browser found no reusable video. Player controls were found, but no video appeared; tried 2 alternative servers.')

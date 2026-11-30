@@ -306,6 +306,26 @@ def press_play(driver, state):
                 return error
 
 
+def choose_server(driver, state, server):
+    if server.get('kind') != 'select':
+        return press_play(driver, {**state, 'video': None, 'loaded': False,
+                                  'button': server['element'], 'advertising': False})
+    try:
+        driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
+        overlay = driver.script(CLEAR_OVERLAY, server['select'])
+        if overlay['cleared']:
+            emit('player', f'Cleared {overlay["cleared"]} overlay(s) covering the server selector.')
+        if overlay.get('point') is None:
+            emit('player', 'Another element is covering the server selector; leaving it unchanged.')
+            return 'element click intercepted'
+        ident = server['element']['element-6066-11e4-a52e-4f735466cecf']
+        driver.call(f'/element/{ident}/click', {})
+    except RuntimeError as exc:
+        if str(exc) not in ('stale element reference', 'element not interactable', 'no such element', 'element click intercepted'):
+            raise
+        return str(exc)
+
+
 def discover(driver, url, scratch):
     driver.stage = 'page'
     emit('page', f'Opening {url}; player discovery limit=35s.')
@@ -318,10 +338,12 @@ def discover(driver, url, scratch):
     candidate_key = None
     eligible_after = 0
     switched = set()
+    server_attempts = 0
     server_wait = time.monotonic()
     last_summary, summary_at = None, 0
     frame_summaries = set()
     last_play_error = None
+    seen_player = seen_video = False
     while time.monotonic() < deadline:
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
@@ -331,11 +353,13 @@ def discover(driver, url, scratch):
             continue
         root = frames[0][1]
         for path, state in frames:
+            switched.update((state['url'], key) for key in state.get('activeServers', []))
             info = (len(path), urlsplit(state['url']).hostname or 'inline/error', state.get('ready', 'unknown'),
-                    state.get('browserError', False), bool(state['video']), bool(state['button']), len(state['servers']))
+                    state.get('browserError', False), bool(state['video']), bool(state['button']), len(state['servers']),
+                    state.get('playerKind', 'unknown'), state.get('controlCount', 0), state.get('mediaError', 0))
             if info not in frame_summaries and len(frame_summaries) < 48:
                 frame_summaries.add(info)
-                emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}.')
+                emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}; player kind={info[7]}; controls={info[8]}; media error={info[9]}.')
         if root.get('challenge'):
             raise ValueError('The site is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
         if root['locked']:
@@ -347,6 +371,8 @@ def discover(driver, url, scratch):
                          key=lambda entry: (entry[1]['loaded'], entry[1]['area']), reverse=True)
         if not players:
             players = [(path, s) for path, s in frames if s['button']]
+        seen_player = seen_player or bool(players)
+        seen_video = seen_video or any(s['video'] for _, s in frames)
         if root['url'].startswith(('http:', 'https:')):
             driver.stage = 'player'
         summary = (len(frames), sum(bool(s['video']) for _, s in frames),
@@ -415,16 +441,19 @@ def discover(driver, url, scratch):
                     record_playback(driver, state['video'], state['duration'], scratch, main_window, path)
                     inspect_frames(driver)
                     return {'title': title, 'source': 'blob'}
-        if time.monotonic() - server_wait >= 7 and len(switched) < 3:
+        if time.monotonic() - server_wait >= 7 and server_attempts < 3:
             alternatives = [(path, s, server) for path, s in frames for server in s['servers']
-                            if (s['url'], server['label']) not in switched]
+                            if (s['url'], server.get('key', server['label'])) not in switched
+                            and not (s['locked'] or s.get('challenge') or s['encrypted'] or s['url'] in denied)]
             if alternatives:
-                emit('player', f'Trying alternative server {len(switched) + 1}/3.')
                 path, state, server = alternatives[0]
+                server_attempts += 1
+                emit('player', f'Trying alternative server {server_attempts}/3; control={server.get("kind", "button")}; nested depth={len(path)}.')
                 switch_frame(driver, path)
-                press_play(driver, {**state, 'video': None, 'loaded': False,
-                                    'button': server['element'], 'advertising': False})
-                switched.add((state['url'], server['label']))
+                error = choose_server(driver, state, server)
+                if error:
+                    emit('player', f'Server selection did not complete: {error}.')
+                switched.add((state['url'], server.get('key', server['label'])))
                 last_play_error = None
                 sources.clear()
                 first_seen = playable_since = candidate_key = None
@@ -433,6 +462,10 @@ def discover(driver, url, scratch):
     if last_play_error == 'element click intercepted':
         raise ValueError('Browser could not activate Play: another element kept covering the control. '
                          'No recognised removable overlay cleared the obstruction. See Diagnostics.')
+    if not seen_player:
+        raise ValueError(NO_SOURCE + f' No recognised player controls during discovery; tried {server_attempts} alternative servers. See frame kinds in Diagnostics.')
+    if not seen_video:
+        raise ValueError(NO_SOURCE + f' Player controls were found, but no video appeared; tried {server_attempts} alternative servers. See Diagnostics.')
     raise ValueError(NO_SOURCE + ' Player discovery timed out after 35 seconds. See the frame/player counts in Diagnostics.')
 
 
