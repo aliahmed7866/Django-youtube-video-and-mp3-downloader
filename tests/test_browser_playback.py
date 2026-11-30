@@ -291,7 +291,7 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
-    result = subprocess.run([sys.executable, '-c', 'import sys; from mediahub.public_download import main; main(*sys.argv[1:])', 'video', '360',
+    result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', '360',
                              str(tmp_path), f'https://media.example.org/{mode}'],
                             env=env, capture_output=True, text=True, timeout=80)
     if mode == 'gated':
