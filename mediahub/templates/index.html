@@ -16,89 +16,95 @@
 <body><div class="shell">
 <header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">← Admin hub</a></div></header>
 <main>
-  <nav class="app-tabs" role="tablist" aria-label="Media Hub">
-    <button id="tab-discover" type="button" role="tab" aria-controls="view-discover" aria-selected="true" data-view="discover">Discover</button>
-    <button id="tab-library" type="button" role="tab" aria-controls="view-library" aria-selected="false" tabindex="-1" data-view="library">My library <span id="library-tab-count" hidden></span></button>
-    <button id="tab-add" type="button" role="tab" aria-controls="view-add" aria-selected="false" tabindex="-1" data-view="add">Add links</button>
+  <nav class="app-navigation" aria-label="Main navigation">
+    <div class="app-tabs" role="tablist" aria-label="Media Hub sections">
+      <button id="tab-add" type="button" role="tab" aria-controls="view-add" aria-selected="true" data-view="add">Download</button>
+      <button id="tab-library" type="button" role="tab" aria-controls="view-library" aria-selected="false" tabindex="-1" data-view="library">Library <span id="library-tab-count" hidden></span></button>
+      <button id="tab-discover" type="button" role="tab" aria-controls="view-discover" aria-selected="false" tabindex="-1" data-view="discover">Anime</button>
+    </div>
+    <a class="editor-nav" href="/editor">Video editor <span aria-hidden="true">↗</span></a>
   </nav>
   <p id="app-connection" class="connection-notice" role="status" aria-live="polite"></p>
-  <div id="view-discover" class="app-view" role="tabpanel" aria-labelledby="tab-discover">
-    <div class="intro"><p class="eyebrow">FIND IT. SAVE IT. KEEP WATCHING.</p><h1>Your next <em>episode.</em></h1><p class="subtitle">One search across your sources. Your choice of Sub or Dub.</p></div>
+  <div id="view-discover" class="app-view" role="tabpanel" aria-labelledby="tab-discover" hidden>
+    <div class="intro"><h1>Anime search</h1><p class="subtitle">Find a show across your sources, choose Sub or Dub, then select episodes.</p></div>
     {% include 'anime.html' %}
-  </div>
-  <div id="view-library" class="app-view" role="tabpanel" aria-labelledby="tab-library" hidden>
-    <div class="view-heading"><div><p class="eyebrow">YOUR ANIME, TOGETHER</p><h1>My library</h1></div><button type="button" class="secondary" data-go-view="discover">Find anime</button></div>
-    <div class="library-overview" aria-label="Library overview"><button type="button" data-library-filter="complete"><strong id="library-ready">0</strong><span>Ready to watch</span></button><button type="button" data-library-filter="active"><strong id="library-active">0</strong><span>In the queue</span></button><button type="button" data-library-filter="failed"><strong id="library-failed">0</strong><span>Need attention</span></button></div>
-  <section id="series-section" class="collection" hidden aria-labelledby="series-title"><h2 id="series-title">Your series</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div></section>
-  <section class="collection downloads-list" aria-labelledby="collection-title">
-    <div id="series-filter" hidden><p id="series-filter-name"></p><button id="all-downloads" type="button">Show all downloads</button></div>
-    <div class="collection-heading"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2 id="collection-title">Downloads <span id="count">0</span></h2></div><p id="storage" class="hint"></p></div>
-    <div class="toolbar"><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select><input id="search" type="search" aria-label="Search downloads" placeholder="Search your collection"></div></div>
-    <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
-    <p id="library-message" role="status" aria-live="polite"></p>
-    <p id="connection" role="status"></p><div id="jobs" aria-busy="true"></div>
-    <button id="load-more" class="secondary" type="button" hidden>Show more history</button>
-    <div id="empty" hidden><div class="empty-icon">↘</div><h3>A little space for your favourites.</h3><p>Paste a video link above to save your first video or track.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
-  </section>
-  </div>
-  <div id="view-add" class="app-view" role="tabpanel" aria-labelledby="tab-add" hidden>
-    <div class="view-heading"><div><p class="eyebrow">BUILD YOUR COLLECTION</p><h1>Add episodes</h1></div></div>
-  <details class="help series-composer" id="series-import">
-    <summary>Choose episodes to download</summary>
-    <div class="episode-step-heading"><p class="hint">Review your source and language, then choose the episodes to keep.</p><button id="back-to-search" type="button" class="secondary">Back to search</button></div>
-    <details id="series-link-options" open><summary>Series link or pasted episodes</summary>
-    <p>Find links on a series page, or paste one episode per line. Review the order and sub/dub, then queue the selected episodes. Up to 500 per import; downloads run one at a time.</p>
-    <label for="series-page">Series / episode-list page</label>
-    <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
-    <label for="series-language">Episode language</label><select id="series-language"><option value="all">All / review unlabelled</option><option value="sub">Explicitly labelled sub</option><option value="dub">Explicitly labelled dub</option></select>
-    <label for="series-text">Or paste episode links</label>
-    <textarea id="series-text" rows="5" maxlength="1900000" placeholder="https://site.example/episode-1&#10;https://site.example/episode-2"></textarea>
-    <p class="hint">Optional format: <code>Episode 1 | primary link | backup link | second backup</code>. Backups must be the same episode, season and language. Existing saved/queued matches are skipped.</p>
-    <button id="preview-series" type="button">Review links</button>
-    </details>
-    <p id="series-status" role="status" aria-live="polite"></p>
-    <div id="series-preview" hidden>
-      <label for="series-name">Series name / season / language</label><input id="series-name" maxlength="160" placeholder="Series name · Season 1 · Sub">
-      <div class="series-range"><button id="select-episodes" type="button">Select all</button><button id="clear-episodes" type="button">Clear selection</button>
-        <label>From row <input id="episode-from" type="number" min="1" value="1"></label><label>To <input id="episode-to" type="number" min="1" value="12"></label><button id="range-episodes" type="button">Select range</button></div>
-      <p id="episode-count" role="status"></p><div id="episode-list"></div>
-      <label class="choice"><input type="checkbox" id="series-browser" checked> Use browser playback for this series</label>
-      <div class="series-output-options"><div><label for="series-kind">Save as</label><select id="series-kind"><option value="video">Video · MP4</option><option value="audio">Audio · MP3</option></select></div><div><label for="series-quality">Quality</label><select id="series-quality"></select></div></div>
-      <p class="hint">A failed episode does not stop the rest of your queue.</p>
-      <button class="primary" id="queue-series" type="button">Queue selected episodes</button>
-    </div>
-  </details>
-  <section class="composer single-composer" aria-labelledby="new-title">
-    <div class="section-label"><span class="step">01</span><h2 id="new-title">Download one link</h2></div>
-    <form id="download-form">
-      <label for="url">Video link or shared text</label>
-      <div class="url-row"><input id="url" type="text" inputmode="url" maxlength="8000" placeholder="Paste a public page or direct video link…" value="{{ shared_url }}" required autocomplete="off" aria-describedby="link-help"><button type="button" class="secondary" id="paste">Paste</button></div>
-      <p id="link-help" class="hint">Paste the page where the video plays, or share it from your browser.</p>
-      <div class="options">
-        <fieldset><legend>Save as</legend><label class="choice"><input type="radio" name="kind" value="video" checked> Video <small>MP4</small></label><label class="choice"><input type="radio" name="kind" value="audio"> Audio <small>MP3</small></label></fieldset>
-        <div class="quality"><label for="quality">Quality</label><select id="quality"><option value="360">360p · Small</option><option value="480">480p · Standard</option><option value="720" selected>720p · HD</option><option value="1080">1080p · Full HD</option></select></div>
-        <button class="primary" id="submit" type="submit">Add download <span>↘</span></button>
-      </div>
-      <label class="choice"><input id="browser-mode" type="checkbox" aria-describedby="browser-mode-help"> Use browser playback</label>
-      <p id="browser-mode-help" class="hint">For popup-heavy pages or downloads that pick up an advert. Paste the episode’s own page.</p>
-    </form>
-    <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>
-  </section>
-  </div>
-  <details class="app-tools" id="app-tools"><summary>Tools &amp; help</summary>
-    <a class="tool-editor" href="/editor">Open video editor ↗</a>
-  <details class="help" id="source-bookmarks"><summary>My sources &amp; player compatibility</summary>
-    <p>Keep your current source links here. Open a source to find the matching episode, then copy its link. Domains and providers can change; remove and replace an outdated bookmark here.</p>
-    <div id="saved-sources"></div>
-    <form id="source-form"><label for="source-name">Source name</label><input id="source-name" maxlength="80" required placeholder="My anime source">
-      <label for="source-url">Current home or series link</label><input id="source-url" type="url" required maxlength="8000" placeholder="https://…">
-      <label class="choice"><input type="checkbox" id="source-browser" checked> Prefer browser playback</label><button type="submit">Save source</button></form><p id="source-status" role="status"></p>
-    <details><summary>What the recent site research means</summary>
+    <details class="help" id="anime-compatibility"><summary>Anime source compatibility notes</summary>
       <p>June–November 2026 reports discuss Miruro, AnimePahe, Animetsu, AniKoto and AllManga, with changing providers, verification and subtitle differences. Site names are research leads, not a claim that every episode downloads.</p>
       <p>The browser handles nested players, Vidstack-style controls, exposed Play-button areas, labelled ads, transparent overlays and anonymous session cookies. Verification, login, payment and DRM stop that source. No saved account cookies are imported.</p>
       <p>For Miruro, check its <a href="https://www.miruro.com/" target="_blank" rel="noopener noreferrer">official domain directory</a>. The current directory was checked on 30 November 2026.</p>
       <p>Reports: <a href="https://www.reddit.com/r/animeapp/comments/1twr53e/whats_happening_now_with_animepahe_and_animetsu/" target="_blank" rel="noopener noreferrer">AnimePahe / Animetsu provider changes</a> · <a href="https://www.reddit.com/r/miruro/comments/1wbtanw/what_is_going_on_with_the_site_miruro/" target="_blank" rel="noopener noreferrer">Miruro server issues and alternatives</a>.</p>
     </details>
+  </div>
+  <div id="view-library" class="app-view" role="tabpanel" aria-labelledby="tab-library" hidden>
+    <div class="view-heading"><div><h1>Library</h1><p class="subtitle">Your videos, audio and download queue.</p></div><button type="button" class="secondary" data-go-view="add">Add a link</button></div>
+    <div class="library-overview" aria-label="Library overview"><button type="button" data-library-filter="complete"><strong id="library-ready">0</strong><span>Ready to play</span></button><button type="button" data-library-filter="active"><strong id="library-active">0</strong><span>In the queue</span></button><button type="button" data-library-filter="failed"><strong id="library-failed">0</strong><span>Need attention</span></button></div>
+  <section id="series-section" class="collection" hidden aria-labelledby="series-title"><h2 id="series-title">Series &amp; groups</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div></section>
+  <section class="collection downloads-list" aria-labelledby="collection-title">
+    <div id="series-filter" hidden><p id="series-filter-name"></p><button id="all-downloads" type="button">Show all downloads</button></div>
+    <div class="collection-heading"><div><h2 id="collection-title">Downloads <span id="count">0</span></h2></div><p id="storage" class="hint"></p></div>
+    <div class="toolbar"><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="media-filter" aria-label="Filter by media type"><option value="all">All media</option><option value="video">Video</option><option value="audio">Audio</option></select><input id="search" type="search" aria-label="Search downloads" placeholder="Search your collection"></div><details class="library-filter-details"><summary>More filters</summary><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select></details></div>
+    <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
+    <p id="library-message" role="status" aria-live="polite"></p>
+    <p id="connection" role="status"></p><div id="jobs" aria-busy="true"></div>
+    <button id="load-more" class="secondary" type="button" hidden>Show more history</button>
+    <div id="empty" hidden><div class="empty-icon">↘</div><h3>No downloads yet.</h3><p>Open Download to save a video or audio link.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
+  </section>
+  </div>
+  <div id="view-add" class="app-view" role="tabpanel" aria-labelledby="tab-add">
+    <div class="view-heading"><div><h1>Download videos &amp; audio</h1><p class="subtitle">Paste a public page or media link. Choose MP4 video or MP3 audio.</p></div></div>
+  <section class="composer single-composer" aria-labelledby="new-title">
+    <div class="section-label"><h2 id="new-title">Download a link</h2></div>
+    <form id="download-form">
+      <label for="url">Page link or shared text</label>
+      <div class="url-row"><input id="url" type="text" inputmode="url" maxlength="8000" placeholder="Paste a link…" value="{{ shared_url }}" required autocomplete="off" aria-describedby="link-help"><button type="button" class="secondary" id="paste">Paste</button></div>
+      <p id="link-help" class="hint">Paste the page where the media plays, or share it from your browser.</p>
+      <div class="options">
+        <fieldset><legend>Save as</legend><label class="choice"><input type="radio" name="kind" value="video" checked> Video <small>MP4</small></label><label class="choice"><input type="radio" name="kind" value="audio"> Audio <small>MP3</small></label></fieldset>
+        <div class="quality"><label for="quality">Quality</label><select id="quality"><option value="360">360p · Small</option><option value="480">480p · Standard</option><option value="720" selected>720p · HD</option><option value="1080">1080p · Full HD</option></select></div>
+        <button class="primary" id="submit" type="submit">Add download</button>
+      </div>
+      <details id="download-options" class="download-options"><summary>More download options</summary>
+      <label class="choice"><input id="browser-mode" type="checkbox" aria-describedby="browser-mode-help"> Use browser playback</label>
+      <p id="browser-mode-help" class="hint">For pages with popups or a player that starts after Play. Use the page for the specific video you want.</p>
+      </details>
+    </form>
+    <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>
+  </section>
+  <details class="help series-composer" id="series-import">
+    <summary>Download several links or a series</summary>
+    <div class="episode-step-heading"><p class="hint">Review the links and their order before adding them to your queue.</p><button id="back-to-search" type="button" class="secondary" hidden>Back to Anime</button></div>
+    <details id="series-link-options" open><summary>Paste links or find episodes</summary>
+    <p>Paste one media page per line, or find episode links on a series page. Up to 500 items per group; downloads run one at a time.</p>
+    <label for="series-page">Series / episode-list page</label>
+    <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
+    <details class="batch-extra-options"><summary>Language filter &amp; backup links</summary>
+    <label for="series-language">Episode language (when labelled)</label><select id="series-language"><option value="all">All / review unlabelled</option><option value="sub">Explicitly labelled sub</option><option value="dub">Explicitly labelled dub</option></select>
+    <p class="hint">Optional line format: <code>Title | primary link | backup link | second backup</code>. Backups must be the same content and language. Saved or queued matches are skipped.</p>
+    </details>
+    <label for="series-text">Or paste several links</label>
+    <textarea id="series-text" rows="4" maxlength="1900000" placeholder="https://site.example/video-1&#10;https://site.example/video-2"></textarea>
+    <button id="preview-series" type="button">Review links</button>
+    </details>
+    <p id="series-status" role="status" aria-live="polite"></p>
+    <div id="series-preview" hidden>
+      <label for="series-name">Group or series name</label><input id="series-name" maxlength="160" placeholder="My collection">
+      <div class="series-range"><button id="select-episodes" type="button">Select all</button><button id="clear-episodes" type="button">Clear selection</button>
+        <label>From row <input id="episode-from" type="number" min="1" value="1"></label><label>To <input id="episode-to" type="number" min="1" value="12"></label><button id="range-episodes" type="button">Select range</button></div>
+      <p id="episode-count" role="status"></p><div id="episode-list"></div>
+      <label class="choice"><input type="checkbox" id="series-browser"> Use browser playback for these links</label>
+      <div class="series-output-options"><div><label for="series-kind">Save as</label><select id="series-kind"><option value="video">Video · MP4</option><option value="audio">Audio · MP3</option></select></div><div><label for="series-quality">Quality</label><select id="series-quality"></select></div></div>
+      <p class="hint">A failed download does not stop the rest of your queue.</p>
+      <button class="primary" id="queue-series" type="button">Queue selected items</button>
+    </div>
+  </details>
+  </div>
+  <details class="app-tools" id="app-tools"><summary>Tools &amp; help</summary>
+  <details class="help" id="source-bookmarks"><summary>Saved source links</summary>
+    <p>Keep website or series bookmarks and their preferred download mode here. Open a saved source to find a video, or use its preferences when adding links.</p>
+    <div id="saved-sources"></div>
+    <form id="source-form"><label for="source-name">Source name</label><input id="source-name" maxlength="80" required placeholder="My video source">
+      <label for="source-url">Current home or series link</label><input id="source-url" type="url" required maxlength="8000" placeholder="https://…">
+      <label class="choice"><input type="checkbox" id="source-browser" checked> Prefer browser playback</label><button type="submit">Save source</button></form><p id="source-status" role="status"></p>
   </details>
   <details class="help" id="browser-playback"><summary>Browser playback and screen recordings</summary>
     <p>If a public page loads its video after you press Play, Media Hub can open a fresh Chromium session, block popups and retry Play. It focuses on the main visible player and labelled player controls. Use browser playback if ordinary extraction saves an advert. {% if browser_ready %}Chromium and ChromeDriver are installed.{% else %}Enable this once in Termux with <code>pkg install x11-repo &amp;&amp; pkg install chromium</code>. Then retry the link.{% endif %}</p>
@@ -123,9 +129,9 @@
   <label for="diagnostics-report">Diagnostic report</label><textarea id="diagnostics-report" readonly spellcheck="false"></textarea>
   <div class="diagnostics-actions"><button id="copy-diagnostics" class="secondary">Copy log</button><a id="save-diagnostics" class="secondary" download>Save log</a><button id="refresh-diagnostics" class="secondary">Refresh log</button><button id="check-browser" class="secondary">Check browser setup</button></div>
 </dialog>
-<dialog id="source-dialog" aria-labelledby="replace-source-title"><div class="player-heading"><h2 id="replace-source-title">Change episode source</h2><button id="close-source" type="button">Close</button></div>
-  <p>Use another public page for this same episode, season and language. Saving puts the episode back in its existing queue position.</p>
-  <form id="replace-source-form"><label for="replacement-url">Episode page</label><input id="replacement-url" type="url" required maxlength="8000">
+<dialog id="source-dialog" aria-labelledby="replace-source-title"><div class="player-heading"><h2 id="replace-source-title">Change download source</h2><button id="close-source" type="button">Close</button></div>
+  <p>Use another public page for the same content and language. Saving retries the download in its existing queue position.</p>
+  <form id="replace-source-form"><label for="replacement-url">Media page</label><input id="replacement-url" type="url" required maxlength="8000">
     <label for="replacement-backups">Optional backup pages, one per line (up to two)</label><textarea id="replacement-backups" rows="3"></textarea>
     <label class="choice"><input type="checkbox" id="replacement-browser" checked> Use browser playback</label><button class="primary" type="submit">Save source &amp; retry</button></form><p id="replace-source-status" role="status"></p>
 </dialog>

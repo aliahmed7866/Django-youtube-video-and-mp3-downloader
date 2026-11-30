@@ -8,7 +8,10 @@ const formats = {
 };
 let jobs = [], filter = 'all', previous = '', paused = false, historyLimit = 200, refreshPromise;
 let activeSeries = '', seriesGroups = [];
-let activeView = 'discover';
+let activeView = 'add';
+const viewHashes = {add:'download', library:'library', discover:'anime'};
+const hashViews = {download:'add', add:'add', library:'library', anime:'discover', discover:'discover'};
+let sharedViewPending = Boolean($('#url').value.trim() || $('#message').textContent.trim());
 const openJobDetails = new Set();
 let preferences = {};
 try { preferences = JSON.parse(localStorage.getItem('mediahub-preferences') || '{}') || {}; } catch {}
@@ -33,21 +36,22 @@ function showView(name, {scroll = true, remember = true} = {}) {
     button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1;
   }
   if (remember) {
-    history.replaceState(null, '', location.pathname + '#' + name);
-    try { localStorage.setItem('mediahub-view', name); } catch {}
+    history.replaceState(null, '', location.pathname + '#' + viewHashes[name]);
+    try { localStorage.setItem('mediahub-view-v2', name); } catch {}
   }
   const panel = $('#view-' + name);
   if (focusWasInPanel?.hidden) { panel.tabIndex = -1; panel.focus({preventScroll:true}); }
   if (scroll) panel.scrollIntoView({block:'start'});
 }
 function restoreView() {
+  if (sharedViewPending) { sharedViewPending = false; showView('add', {scroll:false}); return; }
   const hash = location.hash.slice(1);
-  if (['discover','library','add'].includes(hash)) { showView(hash, {scroll:false}); return; }
+  if (hashViews[hash]) { showView(hashViews[hash], {scroll:false}); return; }
   const target = document.getElementById(hash);
   const panel = target?.closest('.app-view');
   if (panel) {
     showView(panel.id.slice(5), {scroll:false, remember:false});
-    if (target.tagName === 'DETAILS') target.open = true;
+    for (let element = target; element && element !== panel; element = element.parentElement) if (element.tagName === 'DETAILS') element.open = true;
     target.scrollIntoView({block:'start'});
     return;
   }
@@ -57,10 +61,10 @@ function restoreView() {
     target.scrollIntoView({block:'start'});
     return;
   }
-  let saved = 'discover';
-  try { saved = localStorage.getItem('mediahub-view') || saved; } catch {}
-  if (!['discover','library','add'].includes(saved)) saved = 'discover';
-  showView($('#url').value || $('#message').textContent.trim() ? 'add' : saved, {scroll:false});
+  let saved = 'add';
+  try { saved = localStorage.getItem('mediahub-view-v2') || saved; } catch {}
+  if (!['discover','library','add'].includes(saved)) saved = 'add';
+  showView(saved, {scroll:false});
 }
 for (const button of document.querySelectorAll('[data-view]')) {
   button.onclick = () => showView(button.dataset.view);
@@ -83,7 +87,7 @@ function source(url) {
     if (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com')) return 'YouTube';
     return host.replace(/^www\./, '');
   } catch {}
-  return 'Video';
+  return 'Media';
 }
 const active = job => ['queued', 'downloading', 'processing', 'cancelling'].includes(job.status);
 function savePreferences() {
@@ -198,28 +202,29 @@ $('#check-browser').onclick = async () => {
 function render() {
   const search = $('#search').value.toLowerCase();
   const platform = $('#source-filter').value;
+  const media = $('#media-filter').value;
   const visible = jobs.filter(job => {
     const name = source(job.active_url || job.url);
     const matchesSource = platform === 'all' || platform === name || (platform === 'web' && !socialSources.has(name));
     const matchesStatus = filter === 'all' || (filter === 'active' ? active(job) : job.status === filter);
-    return matchesSource && matchesStatus && (job.title + ' ' + (job.episode_label || '') + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
+    return matchesSource && matchesStatus && (media === 'all' || job.kind === media) && (job.title + ' ' + (job.episode_label || '') + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
   });
-  const signature = JSON.stringify([visible, filter, platform, search, jobs.length]);
+  const signature = JSON.stringify([visible, filter, platform, media, search, jobs.length]);
   if (signature === previous) return;
   previous = signature;
   // Restore keyboard focus across polling updates without changing the open player.
   const focusKey = document.activeElement?.dataset.focusKey;
   $('#jobs').replaceChildren();
   $('#empty').hidden = visible.length > 0;
-  $('#clear-filters').hidden = !(filter !== 'all' || search || platform !== 'all');
-  $('#empty h3').textContent = jobs.length ? 'No downloads match this view.' : 'A little space for your favourites.';
-  $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Find a title in Discover, or use Add links to start your collection.';
+  $('#clear-filters').hidden = !(filter !== 'all' || search || platform !== 'all' || media !== 'all');
+  $('#empty h3').textContent = jobs.length ? 'No downloads match this view.' : 'No downloads yet.';
+  $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Open Download and paste a link to save your first video or audio file.';
   for (const job of visible) {
     const card = node('article', '', 'job'); card.dataset.status = job.status;
     card.append(node('div', job.kind === 'audio' ? '♫' : '▷', 'job-icon'));
     const content = node('div', '');
-    if (job.batch_id) content.append(node('p', `${seriesGroups.find(group=>group.id===job.batch_id)?.name || 'Series'} · ${job.episode_label}`, 'episode-label'));
-    content.append(node('span', source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.episode_label || `Video from ${source(job.url)}`), node('p',
+    if (job.batch_id) content.append(node('p', `${seriesGroups.find(group=>group.id===job.batch_id)?.name || 'Group'} · ${job.episode_label}`, 'episode-label'));
+    content.append(node('span', source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.episode_label || `${job.kind === 'audio' ? 'Audio' : 'Video'} from ${source(job.url)}`), node('p',
       `${job.kind === 'audio' ? 'MP3' : 'MP4'} · ${job.quality}${job.kind === 'audio' ? ' kbps' : 'p max'} · ${new Date(job.created * 1000).toLocaleDateString()}`));
     const statuses = {complete: 'Ready to play or save', processing: 'Finishing your file…', queued: paused ? 'Waiting · Queue paused' : 'Waiting in queue', cancelling: 'Cancelling…', cancelled: 'Cancelled', failed: 'Needs attention'};
     let transfer = `Downloading · ${Math.round(job.progress)}%`;
@@ -350,12 +355,14 @@ for (const button of document.querySelectorAll('[data-filter]')) button.onclick 
 };
 $('#clear-filters').onclick = () => {
   $('#source-filter').value = 'all';
+  $('#media-filter').value = 'all';
   $('#search').value = '';
   document.querySelector('[data-filter="all"]').click();
   $('#search').focus();
 };
 $('#search').addEventListener('input', render);
 $('#source-filter').addEventListener('change', render);
+$('#media-filter').addEventListener('change', render);
 for (const button of document.querySelectorAll('[data-library-filter]')) button.onclick = async () => {
   await viewSeries(''); document.querySelector(`[data-filter="${button.dataset.libraryFilter}"]`).click();
 };

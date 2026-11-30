@@ -9,12 +9,12 @@
   <script defer src="/static/editor.js"></script>
 </head>
 <body><div class="shell">
-<header><a class="brand" href="/">m<span>↘</span><strong>Media Hub</strong></a><a class="back" href="/">← Collection</a></header>
+<header><a class="brand" href="/">m<span>↘</span><strong>Media Hub</strong></a><a class="back" href="/#library">← Library</a></header>
 <main>
-  <div class="intro"><p class="eyebrow">LOCAL VIDEO STUDIO</p><h1>Your moments.<br><em>Your cut.</em></h1><p class="subtitle">Trim, rearrange, slow things down. Make one film.<br>Processed in Termux on this device. No accounts or paid APIs.</p></div>
+  <div class="intro editor-intro"><h1>Video editor</h1><p class="subtitle">Add videos and audio, arrange your timeline, then export a file.<br>Trim, change speed and adjust sound on your device.</p></div>
   <p id="notice" role="status" aria-live="polite"></p>
   <section class="composer" aria-labelledby="import-title">
-    <div class="section-label"><span class="step">01</span><h2 id="import-title">Bring your clips</h2></div>
+    <div class="section-label"><span class="step">01</span><h2 id="import-title">Add media</h2></div>
     <div class="import-row"><label class="file-button">+ Add videos<input id="videos" type="file" accept="video/*,.mkv,.mov" multiple></label><label class="file-button secondary">♪ Add audio<input id="audio" type="file" accept="audio/*" multiple></label><p id="storage" class="hint"></p></div>
     <p class="hint">Local files are copied into Media Hub. Originals stay untouched. Up to 2 GB per file. Browser codec support varies; a clip that cannot preview may still export.</p>
     <progress id="upload-progress" max="100" value="0" hidden aria-label="Import progress"></progress><p id="upload-status" role="status"></p>
@@ -25,7 +25,7 @@
     <section class="inspector-panel" aria-labelledby="selection-title"><p class="eyebrow">CLIP CONTROLS</p><h2 id="selection-title">Select a clip</h2><div id="timeline"></div></section>
   </div>
   <section class="sequencer" aria-labelledby="timeline-title">
-    <div class="collection-heading"><div><p class="eyebrow">02 / BUILD YOUR STORY</p><h2 id="timeline-title">Your timeline</h2></div><button id="clear" class="secondary" type="button">Clear timeline</button></div>
+    <div class="collection-heading"><div><p class="eyebrow">02 / EDIT</p><h2 id="timeline-title">Timeline</h2></div><button id="clear" class="secondary" type="button">Clear timeline</button></div>
     <div class="timeline-tools"><button id="undo" class="secondary" disabled>↶ Undo</button><button id="redo" class="secondary" disabled>↷ Redo</button><button id="split" class="secondary">Split at playhead</button><label>Zoom <input id="zoom" type="range" min="0" max="100" value="45"></label><label><input id="snap" type="checkbox" checked> Snap</label><button id="fit" class="secondary">Fit</button></div>
     <label class="seek-label">Playhead <input id="seek" type="range" min="0" max="1" step="0.01" value="0"></label>
     <div id="timeline-scroll" tabindex="0" aria-label="Timeline; scroll horizontally to see more"><div id="timeline-surface"></div></div>
@@ -33,7 +33,7 @@
     <p class="hint">Drag video blocks to reorder. Drag either edge to trim or restore source footage. Video edits close gaps; linked audio follows. Detach audio to move or trim it separately. Drag music between three audio tracks; overlapping clips mix together. Audio beyond the video end is not exported. Arrow keys on handles trim precisely; Shift makes larger steps.</p>
     <p id="empty">Add a video to begin. Your timeline saves automatically in this browser.</p>
   </section>
-  <section class="composer" aria-labelledby="export-title"><div class="section-label"><span class="step">03</span><h2 id="export-title">Make your film</h2></div>
+  <section class="composer" aria-labelledby="export-title"><div class="section-label"><span class="step">03</span><h2 id="export-title">Export video</h2></div>
     <div class="export-options"><label>Quality<select id="profile"><option value="lossless" selected>Lossless master · MKV</option><option value="instagram">Instagram · high-quality MP4 (lossy)</option></select></label><label>Instagram frame<select id="shape" disabled><option value="portrait" selected>Reels / Stories · 1080 × 1920</option><option value="feed">Feed · 1080 × 1350</option><option value="square">Square · 1080 × 1080</option><option value="landscape">Landscape · 1920 × 1080</option></select></label></div>
     <p id="quality-help" class="hint">Lossless master preserves native video pixels, bit depth and frames without resizing or fixed-frame-rate conversion. Video uses lossless FFV1; audio uses uncompressed PCM. Trim, speed and audio edits still change the content. Clips need matching dimensions, orientation, pixel format and color settings; audio needs matching sample rates and channels. Large MKV files are for keeping a master, not direct Instagram uploads; play them in a compatible player such as VLC.</p>
     <label id="lossy-consent" class="choice" hidden><input type="checkbox" id="allow-lossy"> I understand the Instagram MP4 uses lossy compression.</label>
