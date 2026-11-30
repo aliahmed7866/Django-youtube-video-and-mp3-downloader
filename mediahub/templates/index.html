@@ -10,12 +10,14 @@
   <link rel="stylesheet" href="{{ url_for('static',filename='app.css') }}">
   <script defer src="{{ url_for('static',filename='app.js') }}"></script>
   <script defer src="{{ url_for('static',filename='series.js') }}"></script>
+  <script defer src="{{ url_for('static',filename='anime.js') }}"></script>
 </head>
 <body><div class="shell">
 <header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">← Admin hub</a></div></header>
 <main>
-  <nav class="collection-nav" aria-label="Media tools"><a href="#new-title">Add download</a><a href="#collection-title">Collection</a><a href="/editor">Video editor ↗</a></nav>
-  <div class="intro"><p class="eyebrow">YOUR PERSONAL MEDIA SPACE</p><h1>Good finds.<br><em>Keep them close.</em></h1><p class="subtitle">Videos worth keeping. Audio for the journey.<br>One collection, always on your device.</p><div class="platforms" aria-label="Supported platforms"><span>YouTube</span><span>TikTok</span><span>Instagram</span><span>X/Twitter</span><span>Public video pages</span></div></div>
+  <nav class="collection-nav" aria-label="Media tools"><a href="#anime-search">Anime search</a><a href="#series-import">Series downloads</a><a href="#collection-title">Collection</a><a href="#new-title">Add a link</a><a href="/editor">Video editor ↗</a></nav>
+  <div class="intro"><p class="eyebrow">YOUR ANIME. YOUR COLLECTION.</p><h1>Find a story.<br><em>Keep watching.</em></h1><p class="subtitle">Search your sources, choose sub or dub,<br>and bring your next series into one collection.</p></div>
+  {% include 'anime.html' %}
   <section class="composer" aria-labelledby="new-title">
     <div class="section-label"><span class="step">01</span><h2 id="new-title">Add to your collection</h2></div>
     <form id="download-form">
@@ -37,6 +39,7 @@
     <p>Find links on a series page, or paste one episode per line. Review the order and sub/dub, then queue the selected episodes. Up to 500 per import; downloads run one at a time.</p>
     <label for="series-page">Series / episode-list page</label>
     <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
+    <label for="series-language">Episode language</label><select id="series-language"><option value="all">All / review unlabelled</option><option value="sub">Explicitly labelled sub</option><option value="dub">Explicitly labelled dub</option></select>
     <label for="series-text">Or paste episode links</label>
     <textarea id="series-text" rows="5" maxlength="1900000" placeholder="https://site.example/episode-1&#10;https://site.example/episode-2"></textarea>
     <p class="hint">Optional format: <code>Episode 1 | primary link | backup link | second backup</code>. Backups must be the same episode, season and language. Existing saved/queued matches are skipped.</p>

@@ -1,3 +1,4 @@
+const language = arguments[0] || 'all';
 const roots = [document];
 for (let i=0; i<roots.length; i++) {
   for (const el of roots[i].querySelectorAll('*')) if (el.shadowRoot && roots.length<32) roots.push(el.shadowRoot);
@@ -10,15 +11,24 @@ for (const root of roots) {
     const container = el.closest('[data-episode],.episode-list,.episodes,.ep-list,.ss-list,#episodes,#eps,[aria-label="Episodes"]');
     const match = text.match(/\b(?:episode|ep\.?|eps)\s*[-:#]?\s*(\d+(?:\.\d+)?)/i) ||
       (container && text.match(/^(\d+(?:\.\d+)?)$/));
-    const number = el.getAttribute('data-episode-number') || el.getAttribute('data-episode') || match?.[1];
+    const pathNumber = el.getAttribute('href')?.match(/\/p-(\d+(?:\.\d+)?)-(?:sub|dub)(?:[/?#]|$)/i)?.[1];
+    const number = el.getAttribute('data-episode-number') || el.getAttribute('data-episode') || match?.[1] || pathNumber;
     if (!number || !/^\d+(?:\.\d+)?$/.test(number)) continue;
     let url;
     try { url = new URL(el.href, location.href); } catch { continue; }
     if (!['https:','http:'].includes(url.protocol) || url.hostname!==location.hostname || seen.has(url.href)) continue;
     seen.add(url.href);
-    const track = el.closest('[data-type]')?.getAttribute('data-type') || '';
-    entries.push({url:url.href, label:((track ? track+' · ' : '') + (text || 'Episode '+number)).slice(0,100), number:Number(number)});
+    const track = el.closest('[data-type],[data-language]')?.getAttribute('data-type') ||
+      el.closest('[data-language]')?.getAttribute('data-language') || '';
+    const evidence = track+' '+text+' '+(url.pathname.match(/\/p-\d+(?:\.\d+)?-(sub|dub)(?:\/|$)/i)?.[1] || '')+
+      ' '+(url.pathname.match(/\/episodes?\/(sub|dub)\//i)?.[1] || '');
+    const sub = /\bsub(?:bed|titled)?\b/i.test(evidence), dub = /\bdub(?:bed)?\b/i.test(evidence);
+    const audio = sub && !dub ? 'sub' : dub && !sub ? 'dub' : 'unknown';
+    entries.push({url:url.href, label:((track ? track+' · ' : '') + (text || 'Episode '+number)).slice(0,100), number:Number(number), language:audio});
   }
 }
 entries.sort((a,b)=>a.number-b.number);
-return {title:document.title.slice(0,160), entries:entries.slice(0,500), truncated:entries.length>500};
+const counts = {sub:0,dub:0,unknown:0};
+for (const entry of entries) counts[entry.language]++;
+const selected = language === 'all' ? entries : entries.filter(entry=>entry.language === language);
+return {title:document.title.slice(0,160), entries:selected.slice(0,500), truncated:selected.length>500, languages:counts};

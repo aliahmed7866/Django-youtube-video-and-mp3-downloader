@@ -269,6 +269,8 @@ def create_app(data_dir=None):
             db.execute('DELETE FROM jobs WHERE id=?', (ident,))
         return '', 204
 
+    from .anime_search import install_anime
+    install_anime(app, store)
     install_series(app, store, media_url)
     install_editor(app, root)
     return app

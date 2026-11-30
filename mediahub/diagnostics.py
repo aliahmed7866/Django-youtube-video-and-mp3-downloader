@@ -153,6 +153,9 @@ def report(store, job=None, workers=None):
         lines.extend(['', 'Browser setup has not been tested. Use Check browser setup in Diagnostics.'])
     if (store.root/'series-discovery.log').exists():
         lines.extend(['', 'LAST SERIES LINK SEARCH', read_log(store.root/'series-discovery.log')])
+    searches = sorted(store.root.glob('anime-search-*.log'), key=lambda path:path.stat().st_mtime, reverse=True)
+    for path in searches[:3]:
+        lines.extend(['', 'RECENT ANIME SOURCE SEARCH', read_log(path)[-8000:]])
     return redact('\n'.join(lines)) + '\n'
 
 
