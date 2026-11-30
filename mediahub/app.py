@@ -1,4 +1,5 @@
 import hmac
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
 from .browser_probe import browser_tools
 from .diagnostics import STAGES, check_browser, report
+from .series import install_series, entries_from
 
 
 def youtube_url(raw):
@@ -166,7 +168,7 @@ def create_app(data_dir=None):
         except ValueError:
             return jsonify(error='History limit must be between 1 and 5000.'), 400
         rows = [{**job, 'stage_label': STAGES.get(job['stage'], '')} for job in store.list(limit)]
-        return jsonify(jobs=rows, free_bytes=shutil.disk_usage(root).free, **store.summary())
+        return jsonify(jobs=rows, series=store.batches(), free_bytes=shutil.disk_usage(root).free, **store.summary())
 
     @app.get('/api/diagnostics')
     @app.get('/api/jobs/<ident>/diagnostics')
@@ -213,7 +215,8 @@ def create_app(data_dir=None):
             choices = {'video': {'360', '480', '720', '1080'}, 'audio': {'128', '192', '320'}}
             if kind not in choices or quality not in choices[kind]:
                 raise ValueError('Choose a valid format and quality.')
-            return jsonify(store.add(url, kind, quality, body.get('mode', 'auto'))), 201
+            backups = entries_from([{'url':url,'backups':body.get('backups',[])}], media_url)[0]['backups']
+            return jsonify(store.add(url, kind, quality, body.get('mode', 'auto'), backups)), 201
         except (ValueError, TypeError) as exc:
             return jsonify(error=str(exc)), 400
 
@@ -233,7 +236,11 @@ def create_app(data_dir=None):
         if job['status'] not in ('failed', 'cancelled'):
             return jsonify(error='Only failed or cancelled downloads can be retried.'), 409
         try:
-            return jsonify(store.add(job['url'], job['kind'], job['quality'], job['mode'])), 201
+            backups = json.loads(job.get('backups') or '[]')
+            if job.get('batch_id'):
+                store.change_source(ident, job['url'], backups, job['mode'])
+                return jsonify(store.get(ident)), 201
+            return jsonify(store.add(job['url'], job['kind'], job['quality'], job['mode'], backups)), 201
         except ValueError as exc:
             return jsonify(error=str(exc)), 400
 
@@ -262,5 +269,6 @@ def create_app(data_dir=None):
             db.execute('DELETE FROM jobs WHERE id=?', (ident,))
         return '', 204
 
+    install_series(app, store, media_url)
     install_editor(app, root)
     return app

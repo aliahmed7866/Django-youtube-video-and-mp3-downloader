@@ -1,10 +1,12 @@
 import sqlite3
 import time
 import uuid
+import json
 from contextlib import contextmanager
+from .series_store import SeriesStore, init_series
 
 
-class Store:
+class Store(SeriesStore):
     def __init__(self, root):
         self.root = root
         root.mkdir(parents=True, exist_ok=True)
@@ -24,6 +26,7 @@ class Store:
             for name, definition in (('stage', "TEXT NOT NULL DEFAULT ''"), ('stage_at', 'REAL NOT NULL DEFAULT 0')):
                 if name not in columns:
                     db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+            init_series(db, columns)
 
     @contextmanager
     def connect(self):
@@ -54,7 +57,7 @@ class Store:
             row = db.execute('SELECT * FROM jobs WHERE id=?', (ident,)).fetchone()
             return dict(row) if row else None
 
-    def add(self, url, kind, quality, mode='auto'):
+    def add(self, url, kind, quality, mode='auto', backups=None):
         if mode not in ('auto', 'browser'):
             raise ValueError('Choose automatic or browser playback.')
         ident = uuid.uuid4().hex
@@ -62,14 +65,14 @@ class Store:
             db.execute('BEGIN IMMEDIATE')
             if db.execute("SELECT 1 FROM jobs WHERE url=? AND kind=? AND quality=? AND mode=? AND status IN ('queued','downloading','processing','cancelling')", (url, kind, quality, mode)).fetchone():
                 raise ValueError('This video and quality are already in your queue.')
-            if db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','downloading','processing','cancelling')").fetchone()[0] >= 20:
+            if db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','downloading','processing','cancelling')").fetchone()[0] >= self.queue_limit:
                 raise ValueError('Queue is full. Wait for a download to finish.')
-            db.execute('INSERT INTO jobs (id,url,kind,quality,status,created,mode) VALUES (?,?,?,?,?,?,?)',
-                       (ident, url, kind, quality, 'queued', time.time(), mode))
+            db.execute('INSERT INTO jobs (id,url,kind,quality,status,created,mode,backups) VALUES (?,?,?,?,?,?,?,?)',
+                       (ident, url, kind, quality, 'queued', time.time(), mode, json.dumps(backups or [])))
         return self.get(ident)
 
     def update(self, ident, **fields):
-        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error', 'stage', 'stage_at'}
+        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error', 'stage', 'stage_at', 'active_url'}
         with self.connect() as db:
             db.execute('UPDATE jobs SET ' + ','.join(k+'=?' for k in fields) + ' WHERE id=?', (*fields.values(), ident))
 
@@ -79,7 +82,7 @@ class Store:
             paused = db.execute("SELECT value FROM settings WHERE key='paused'").fetchone()
             if paused and paused[0] == '1':
                 return None
-            row = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
+            row = db.execute("SELECT * FROM jobs WHERE status='queued' AND batch_id NOT IN (SELECT id FROM batches WHERE paused=1) ORDER BY created, position LIMIT 1").fetchone()
             if row:
                 db.execute("UPDATE jobs SET status='downloading' WHERE id=?", (row['id'],))
                 return dict(row)

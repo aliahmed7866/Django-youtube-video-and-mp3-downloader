@@ -62,7 +62,8 @@ def test_file_isolation(setup):
     assert client.get(f"/api/jobs/{job['id']}/file").status_code==404
 
 
-def test_recovery_and_capacity(tmp_path):
+def test_recovery_and_capacity(tmp_path, monkeypatch):
+    monkeypatch.setattr(Store, 'queue_limit', 20)
     store=Store(tmp_path);job=store.add('x','video','720');store.claim()
     queued=store.add('y','video','720');store.recover()
     assert store.get(job['id'])['status']=='failed'

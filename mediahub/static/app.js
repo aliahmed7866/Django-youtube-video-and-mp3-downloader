@@ -7,6 +7,7 @@ const formats = {
   audio: [['128', '128 kbps · Small'], ['192', '192 kbps · Balanced'], ['320', '320 kbps · High']]
 };
 let jobs = [], filter = 'all', previous = '', paused = false, historyLimit = 200, refreshPromise;
+let activeSeries = '', seriesGroups = [];
 let preferences = {};
 try { preferences = JSON.parse(localStorage.getItem('mediahub-preferences') || '{}') || {}; } catch {}
 
@@ -130,10 +131,10 @@ function render() {
   const search = $('#search').value.toLowerCase();
   const platform = $('#source-filter').value;
   const visible = jobs.filter(job => {
-    const name = source(job.url);
+    const name = source(job.active_url || job.url);
     const matchesSource = platform === 'all' || platform === name || (platform === 'web' && !socialSources.has(name));
     const matchesStatus = filter === 'all' || (filter === 'active' ? active(job) : job.status === filter);
-    return matchesSource && matchesStatus && (job.title + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
+    return matchesSource && matchesStatus && (job.title + ' ' + (job.episode_label || '') + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
   });
   const signature = JSON.stringify([visible, filter, platform, search, jobs.length]);
   if (signature === previous) return;
@@ -149,7 +150,8 @@ function render() {
     const card = node('article', '', 'job');
     card.append(node('div', job.kind === 'audio' ? '♫' : '▷', 'job-icon'));
     const content = node('div', '');
-    content.append(node('span', source(job.url), 'source-badge'), node('h3', job.title || job.url), node('p',
+    if (job.batch_id) content.append(node('p', `${seriesGroups.find(group=>group.id===job.batch_id)?.name || 'Series'} · ${job.episode_label}`, 'episode-label'));
+    content.append(node('span', source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.url), node('p',
       `${job.kind === 'audio' ? 'MP3' : 'MP4'} · ${job.quality}${job.kind === 'audio' ? ' kbps' : 'p max'} · ${new Date(job.created * 1000).toLocaleDateString()}`));
     const statuses = {complete: 'Ready to play or save', processing: 'Finishing your file…', queued: paused ? 'Waiting · Queue paused' : 'Waiting in queue', cancelling: 'Cancelling…', cancelled: 'Cancelled', failed: 'Needs attention'};
     let transfer = `Downloading · ${Math.round(job.progress)}%`;
@@ -198,6 +200,10 @@ function render() {
     }
     if (active(job) && job.status !== 'cancelling') addAction('Cancel', '/cancel');
     if (['failed', 'cancelled'].includes(job.status)) addAction('Retry', '/retry');
+    if (['failed','cancelled','queued'].includes(job.status)) {
+      const change = node('button','Change source'); change.dataset.focusKey=job.id+':source';
+      change.onclick=()=>openSourceDialog(job); actions.append(change);
+    }
     if (['complete', 'failed', 'cancelled'].includes(job.status)) addAction('Remove', '', 'DELETE');
     card.append(actions); $('#jobs').append(card);
   }
@@ -209,13 +215,20 @@ function refresh() {
     try {
       const data = await api(`/api/jobs?limit=${historyLimit}`);
       if (paused !== data.paused) previous = '';
-      jobs = data.jobs; paused = data.paused;
+      seriesGroups = data.series || [];
+      const selected = activeSeries;
+      const selectedJobs = selected ? await api(`/api/series/${selected}/jobs`) : null;
+      if (selected !== activeSeries) return;
+      jobs = selectedJobs ? selectedJobs.jobs : data.jobs; paused = data.paused;
+      if (typeof renderSeries === 'function') renderSeries(seriesGroups);
+      $('#series-filter').hidden = !activeSeries;
+      $('#series-filter-name').textContent = seriesGroups.find(group=>group.id===activeSeries)?.name || '';
       $('#count').textContent = data.total;
       $('#storage').textContent = `${(data.free_bytes / 1024 ** 3).toFixed(1)} GB free on device`;
       $('#queue-summary').textContent = `${paused ? 'Queue paused · Current download will finish' : 'Queue running'} · ${data.counts.queued || 0} waiting · ${data.counts.complete || 0} ready`;
       $('#pause-queue').textContent = paused ? 'Resume queue' : 'Pause queue';
       $('#pause-queue').setAttribute('aria-pressed', String(paused));
-      $('#load-more').hidden = jobs.length >= data.total || historyLimit >= 5000;
+      $('#load-more').hidden = Boolean(activeSeries) || jobs.length >= data.total || historyLimit >= 5000;
       $('#connection').textContent = ''; render();
     } catch (error) { $('#connection').textContent = 'Cannot reach Media Hub. Check the service in your admin hub.'; }
     finally { $('#jobs').setAttribute('aria-busy', 'false'); refreshPromise = null; }

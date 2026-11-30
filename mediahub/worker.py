@@ -157,7 +157,32 @@ class Worker:
         self.store.update(job['id'], stage='setup', stage_at=time.time())
         append_event(logfile, 'setup', f'Download started. Mode={job.get("mode", "auto")}; silence limit={self.idle_timeout:g}s; conversion silence limit=1800s; overall limit=7200s.')
         try:
-            self._download(job, directory)
+            sources = [job['url'], *json.loads(job.get('backups') or '[]')][:3]
+            deadline = time.monotonic() + 7200
+            for index, url in enumerate(sources):
+                latest = self.store.get(job['id'])
+                if not latest or latest['status'] in ('cancelled', 'cancelling') or self.stop.is_set():
+                    if latest:
+                        self.store.update(job['id'], status='cancelled')
+                    return
+                if not self.store.begin_source(job['id'], url):
+                    return
+                append_event(logfile, 'setup', f'Trying supplied source {index+1}/{len(sources)}: {url}')
+                try:
+                    # Separate attempts prevent native downloaders from resuming
+                    # a different source's completed or partial media.
+                    attempt_dir = directory / ('attempt-' + str(time.time_ns())) if len(sources) > 1 else directory
+                    attempt_dir.mkdir(exist_ok=True)
+                    self._download({**job, 'url': url, '_deadline': deadline}, attempt_dir)
+                    break
+                except Exception as exc:
+                    if attempt_dir != directory:
+                        shutil.rmtree(attempt_dir, ignore_errors=True)
+                    latest = self.store.get(job['id'])
+                    append_event(logfile, latest['stage'] if latest else 'setup', f'Source {index+1} failed: {exc}')
+                    if index+1 == len(sources) or self.stop.is_set() or not latest or latest['status'] in ('cancelled','cancelling') or any(
+                            word in str(exc).lower() for word in ('ffmpeg is missing', 'free storage', 'no space', 'exceeded two hours')):
+                        raise
         except Exception as exc:
             latest = self.store.get(job['id'])
             if latest:
@@ -177,7 +202,7 @@ class Worker:
         if shutil.disk_usage(directory).free < 256 * 1024**2:
             raise RuntimeError('Less than 256 MB free. Free storage before retrying.')
 
-        logfile = directory / 'download.log'
+        logfile = self.store.root / 'downloads' / job['id'] / 'download.log'
         attempts = [None, 'syndication'] if is_x_url(job['url']) and job.get('mode') != 'browser' else [None]
         can_browse = job.get('mode') != 'browser' and social_host(urlsplit(job['url']).hostname or '')
         last_error = None
@@ -236,7 +261,7 @@ class Worker:
                         cancelled = self.store.get(job['id'])['status'] in ('cancelled', 'cancelling')
                         silence_limit = 1800 if stage == 'convert' else self.idle_timeout
                         silent = process.poll() is None and time.monotonic() - last_output > silence_limit
-                        if cancelled or self.stop.is_set() or time.monotonic() - started > 7200 or silent:
+                        if cancelled or self.stop.is_set() or time.monotonic() > job.get('_deadline', started + 7200) or silent:
                             if process.poll() is None:
                                 os.killpg(process.pid, signal.SIGTERM)
                                 try:

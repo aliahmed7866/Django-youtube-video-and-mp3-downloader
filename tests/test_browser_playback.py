@@ -179,9 +179,16 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
-            elif path in ('/overlay-frame', '/overlay-reinserted', '/overlay-dialog', '/challenge-frame'):
+            elif path == '/series-catalog':
+                body = b'''<title>Demo Season 1</title><div class="episode-list">
+                  <a href="/ep-10">Episode 10</a><a href="/ep-2">2</a><a href="/ep-1">Episode 1</a>
+                  <a href="/ep-2">Episode 2 again</a><a href="/ep-2-half">Episode 2.5</a>
+                  <a href="https://other.example.org/ep-99">Episode 99</a><a href="/ad-landing">Advertisement</a>
+                  </div><form><a href="/ep-9">Episode 9</a></form>'''
+                mime = 'text/html'
+            elif path in ('/overlay-frame', '/overlay-reinserted', '/overlay-dialog', '/overlay-logo', '/challenge-frame'):
                 player = '/challenge' if path == '/challenge-frame' else '/covered-player' + {
-                    '/overlay-reinserted': '?repeat=1', '/overlay-dialog': '?dialog=1'}.get(path, '')
+                    '/overlay-reinserted': '?repeat=1', '/overlay-dialog': '?dialog=1', '/overlay-logo':'?logo=1'}.get(path, '')
                 body = f'<title>Covered player</title><iframe width="770" height="433" src="{player}"></iframe>'.encode()
                 mime = 'text/html'
             elif path == '/covered-player':
@@ -197,6 +204,9 @@ def player_site(tmp_path_factory):
                 body = b'''const oldOpen=window.open;
                   Object.defineProperty(window, 'open', {value:(...args)=>oldOpen(...args), configurable:true, writable:true});
                   if(location.search.includes('dialog')){dontfoid.setAttribute('role','dialog');dontfoid.textContent='Confirm your preferences';}
+                  if(location.search.includes('logo')){const logo=document.createElement('img');logo.alt='';logo.draggable=false;
+                    logo.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';
+                    logo.style='position:fixed;left:calc(45% + 22px);top:calc(45% + 5px);width:26px;height:30px;z-index:1000';document.body.append(logo);}
                   let replaces=0;
                   const observe=el=>{el.onclick=()=>window.open('/ad-landing');
                     new MutationObserver(()=>{if(!location.search || replaces>=2 || el.style.pointerEvents!=='none')return;
@@ -287,7 +297,7 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
                                   'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers',
-                                  'overlay-frame','overlay-reinserted','overlay-dialog','challenge-frame'])
+                                  'overlay-frame','overlay-reinserted','overlay-dialog','overlay-logo','challenge-frame'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
@@ -323,19 +333,32 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert len(samples) >= 7000 and max(samples) > 500
     expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream'}
     assert expected.get(mode, '/stream') in hits
-    if mode in ('popups','redirect','repeated','overlay','overlay-frame','overlay-reinserted'):
+    if mode in ('popups','redirect','repeated','overlay','overlay-frame','overlay-reinserted','overlay-logo'):
         assert '/ad-landing' not in hits
     if mode in ('overlay-frame', 'overlay-reinserted'):
         assert 'empty transparent layers=1' in result.stderr
         assert 'Cannot redefine property' not in result.stderr
         if mode == 'overlay-reinserted':
             assert result.stderr.count('empty transparent layers=1') == 3
+    if mode == 'overlay-logo':
+        assert 'clicking an exposed part' in result.stderr
     if mode == 'named-servers':
         assert '/wrong-language' not in hits
     if mode in ('pre_roll', 'skip_ad'):
         assert '/advert-stream' in hits and '/stream' in hits
         assert next(s for s in json.loads(probe)['streams'] if s['codec_type'] == 'video')['width'] == 128
     assert not list(tmp_path.glob('tmp*'))
+
+
+def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable,'-m','mediahub.series_discover',
+        'https://media.example.org/series-catalog',str(tmp_path)],env=env,capture_output=True,text=True,timeout=75)
+    assert result.returncode == 0, result.stderr
+    entries = json.loads(result.stdout)['entries']
+    assert [entry['number'] for entry in entries] == [1,2,2.5,10]
+    assert '/ad-landing' not in hits and not any(path.startswith('/ep-') for path in hits)
 
 
 @pytest.mark.parametrize('page', ['transfer-403', 'transfer-403-refused', 'transfer-401', 'transfer-402'])

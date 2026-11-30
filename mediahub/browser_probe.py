@@ -285,11 +285,22 @@ def press_play(driver, state):
             if overlay['cleared']:
                 emit('player', f'Cleared {overlay["cleared"]} overlay(s) covering the player control; '
                      f'empty transparent layers={overlay["blank"]}.')
-            driver.call(f'/element/{ident}/click', {})
+            point = overlay.get('point')
+            if point and (point['x'] or point['y']):
+                emit('player', 'Player artwork covers the centre; clicking an exposed part of the same Play control.')
+                try:
+                    driver.call('/actions', {'actions': [{'type': 'pointer', 'id': 'player',
+                        'parameters': {'pointerType': 'mouse'}, 'actions': [
+                            {'type': 'pointerMove', 'duration': 0, 'origin': control, **point},
+                            {'type': 'pointerDown', 'button': 0}, {'type': 'pointerUp', 'button': 0}]}]})
+                finally:
+                    driver.call('/actions', method='DELETE')
+            else:
+                driver.call(f'/element/{ident}/click', {})
             return None
         except RuntimeError as exc:
             error = str(exc)
-            if error not in ('element click intercepted', 'stale element reference', 'element not interactable'):
+            if error not in ('element click intercepted', 'stale element reference', 'element not interactable', 'move target out of bounds'):
                 raise
             if error != 'element click intercepted' or attempt:
                 return error
