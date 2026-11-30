@@ -2,7 +2,19 @@
 (() => {
   window.__mediaHubBlocked = 0;
   document.addEventListener('encrypted', () => { window.__mediaHubEncrypted = true; }, true);
-  Object.defineProperty(window, 'open', {value: () => { window.__mediaHubBlocked++; return null; }, writable: false, configurable: false});
+  const blockedOpen = () => { window.__mediaHubBlocked++; return null; };
+  // Player libraries sometimes wrap/redefine window.open during startup. A
+  // non-configurable property aborts that script before it builds the player.
+  // Refresh the guard before our gestures; keep the property compatible.
+  window.__mediaHubBlockPopups = () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'open');
+    if (!descriptor || descriptor.configurable) {
+      Object.defineProperty(window, 'open', {value: blockedOpen, writable: true, configurable: true});
+    } else if (descriptor.writable) {
+      window.open = blockedOpen;
+    }
+  };
+  window.__mediaHubBlockPopups();
   window.navigation?.addEventListener('navigate', event => {
     if ((window === window.top || window.__mediaHubPlayerActive) &&
         !event.destination.sameDocument && event.cancelable) { window.__mediaHubBlocked++; event.preventDefault(); }

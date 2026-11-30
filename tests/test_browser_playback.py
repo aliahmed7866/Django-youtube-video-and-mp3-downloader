@@ -179,6 +179,34 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
+            elif path in ('/overlay-frame', '/overlay-reinserted', '/overlay-dialog', '/challenge-frame'):
+                player = '/challenge' if path == '/challenge-frame' else '/covered-player' + {
+                    '/overlay-reinserted': '?repeat=1', '/overlay-dialog': '?dialog=1'}.get(path, '')
+                body = f'<title>Covered player</title><iframe width="770" height="433" src="{player}"></iframe>'.encode()
+                mime = 'text/html'
+            elif path == '/covered-player':
+                # Match the reported custom control and transparent full-frame
+                # click-catcher, with no ad labels for the remover to rely on.
+                body = b'''<title>Embedded clip</title><style>
+                  media-play-button {position:fixed;left:45%;top:45%;width:70px;height:40px;display:block}
+                  </style><media-play-button id=p role="button" aria-label="Play" tabindex="0">Play</media-play-button>
+                  <div id=host></div><div id="dontfoid" znid="9526854" style="top:0;left:0;width:100%;height:100%;position:fixed;z-index:2147483647;background-color:transparent"></div>
+                  <script src="/covered-player.js"></script>'''
+                mime = 'text/html'
+            elif path == '/covered-player.js':
+                body = b'''const oldOpen=window.open;
+                  Object.defineProperty(window, 'open', {value:(...args)=>oldOpen(...args), configurable:true, writable:true});
+                  if(location.search.includes('dialog')){dontfoid.setAttribute('role','dialog');dontfoid.textContent='Confirm your preferences';}
+                  let replaces=0;
+                  const observe=el=>{el.onclick=()=>window.open('/ad-landing');
+                    new MutationObserver(()=>{if(!location.search || replaces>=2 || el.style.pointerEvents!=='none')return;
+                      replaces++;const next=el.cloneNode();next.id='random-layer-'+replaces;next.style.pointerEvents='auto';
+                      document.body.append(next);observe(next);
+                    }).observe(el,{attributes:true,attributeFilter:['style']});};
+                  observe(document.getElementById('dontfoid'));
+                  p.onclick=e=>{if(!e.isTrusted)return;window.open('/ad-landing');
+                    const v=document.createElement('video');host.append(v);v.muted=true;v.src='/stream';v.play()};'''
+                mime = 'application/javascript'
             elif path == '/nested':
                 body=b'<title>Episode</title><iframe src="/embed"></iframe>'
                 mime='text/html'
@@ -258,7 +286,8 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 
 
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
-                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers'])
+                                  'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers',
+                                  'overlay-frame','overlay-reinserted','overlay-dialog','challenge-frame'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
@@ -269,8 +298,14 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert result.returncode and 'BROWSING:' not in result.stdout
         return
     assert 'BROWSING:' in result.stdout, (result.stderr,hits)
-    if mode in ('locked', 'drm', 'challenge'):
-        reason = {'locked': 'subscription', 'drm': 'DRM', 'challenge': 'CAPTCHA'}[mode]
+    if mode == 'overlay-dialog':
+        assert result.returncode and 'Browser could not activate Play' in result.stderr
+        assert 'blocking Play' in friendly_error(result.stderr)
+        assert '/stream' not in hits and '/ad-landing' not in hits
+        assert not list(tmp_path.glob('*.mp4'))
+        return
+    if mode in ('locked', 'drm', 'challenge', 'challenge-frame'):
+        reason = {'locked': 'subscription', 'drm': 'DRM', 'challenge': 'CAPTCHA', 'challenge-frame': 'CAPTCHA'}[mode]
         assert result.returncode and reason in result.stderr
         assert '/stream' not in hits
         assert not list(tmp_path.glob('*.mp4'))
@@ -288,8 +323,13 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert len(samples) >= 7000 and max(samples) > 500
     expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream'}
     assert expected.get(mode, '/stream') in hits
-    if mode in ('popups','redirect','repeated','overlay'):
+    if mode in ('popups','redirect','repeated','overlay','overlay-frame','overlay-reinserted'):
         assert '/ad-landing' not in hits
+    if mode in ('overlay-frame', 'overlay-reinserted'):
+        assert 'empty transparent layers=1' in result.stderr
+        assert 'Cannot redefine property' not in result.stderr
+        if mode == 'overlay-reinserted':
+            assert result.stderr.count('empty transparent layers=1') == 3
     if mode == 'named-servers':
         assert '/wrong-language' not in hits
     if mode in ('pre_roll', 'skip_ad'):

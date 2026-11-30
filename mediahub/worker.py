@@ -79,6 +79,8 @@ def friendly_error(message):
         return 'This site is showing a browser verification page. Open Diagnostics and save the log to identify where it stopped.'
     if 'browser playback needs chromium' in lower:
         return 'Enable browser playback in Termux, then retry this player. See Browser playback below.'
+    if 'browser could not activate play' in lower:
+        return 'The player loaded, but another element kept blocking Play. Open Diagnostics for the click and overlay details.'
     if 'browser found no reusable video' in lower:
         return 'Browser playback found no reusable video within its search window. Open Diagnostics to see whether the page or player loaded; you can also import an Android screen recording.'
     if 'browser playback could not start' in lower or 'session not created' in lower or 'browser playback timed out' in lower:

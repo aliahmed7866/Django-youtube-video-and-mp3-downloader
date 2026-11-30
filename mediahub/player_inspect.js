@@ -41,6 +41,7 @@ const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &
     [el.id,el.name,el.title].join(' '))).sort((a,b)=>area(b)-area(a));
 return {
   blocked: window.__mediaHubBlocked || 0,
+  overlays: window.__mediaHubOverlaysCleared || 0,
   ready: document.readyState,
   browserError: location.protocol === 'chrome-error:',
   challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
