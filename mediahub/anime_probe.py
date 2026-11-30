@@ -37,7 +37,7 @@ def search(url, profile, query, scratch):
                 found = None
                 submitted = False
                 while time.monotonic() < deadline:
-                    network_sources(driver, sources, requests, denied)
+                    network_sources(driver, sources, requests, denied, all_document_errors=True)
                     state = driver.script(INSPECT)
                     if state['url'] in denied:
                         raise ValueError(f'Search page refused the request (HTTP {denied[state["url"]]}).')

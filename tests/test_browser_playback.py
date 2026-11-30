@@ -284,6 +284,8 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
+            elif path=='/anime-not-found':
+                self.send_response(404);self.end_headers();self.wfile.write(b'<main>Not Found</main>');return
             elif path in ('/anime-search','/anime-form','/anime-partial'):
                 params = parse_qs(urlsplit(self.path).query)
                 if path=='/anime-partial' and params.get('tr')==['dub']:
@@ -547,11 +549,14 @@ def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_pat
     assert '/ad-landing' not in hits and not any(path.startswith('/ep-') for path in hits)
 
 
-@pytest.mark.parametrize('profile,path', [('wordpress','anime-search'),('allmanga','anime-search'),('generic','anime-form'),('allmanga','anime-partial')])
+@pytest.mark.parametrize('profile,path', [('wordpress','anime-search'),('allmanga','anime-search'),('generic','anime-form'),('allmanga','anime-partial'),('generic','anime-not-found')])
 def test_anime_search_browser_process_and_language_catalogs(profile,path,player_site,tmp_path):
     env,hits=player_site;hits.clear()
     result=subprocess.run([sys.executable,'-m','mediahub.anime_probe',f'https://media.example.org/{path}?query=Demo',
                            profile,'Demo',str(tmp_path)],env=env,capture_output=True,text=True,timeout=35)
+    if path=='anime-not-found':
+        assert result.returncode and 'HTTP 404' in json.loads(result.stdout)['error']
+        return
     assert result.returncode==0,result.stderr
     data=json.loads(result.stdout)
     assert [r['languages'] for r in data['results']]==([['sub'],['dub']] if profile=='allmanga' and path!='anime-partial' else [['sub']])
