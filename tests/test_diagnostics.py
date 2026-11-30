@@ -116,6 +116,18 @@ def test_worker_uses_final_error_instead_of_repeating_browser_noise(tmp_path, mo
     assert 'Source 1 failed: ERROR: Browser-only source failed' in report
 
 
+def test_worker_does_not_keep_extractor_error_after_browser_traceback(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    job = store.add('https://media.example.org/video', 'video', '720')
+    monkeypatch.setattr('mediahub.worker.shutil.which', lambda _: '/test/ffmpeg')
+    script = "print('ERROR: Unsupported URL',flush=True);print('BROWSING:',flush=True);raise ValueError('Browser found no reusable video. No recognised player controls during discovery.')"
+    monkeypatch.setattr('mediahub.worker.command', lambda *args: [sys.executable, '-c', script])
+    with pytest.raises(RuntimeError) as error:
+        Worker(store).download(job)
+    assert str(error.value).startswith('ValueError: Browser found no reusable video.')
+    assert 'No video or recognised Play control' in friendly_error(str(error.value))
+
+
 def test_transfer_heartbeats_keep_slow_download_alive(tmp_path, monkeypatch):
     store = Store(tmp_path)
     job = store.add('https://media.example.org/video', 'video', '720')

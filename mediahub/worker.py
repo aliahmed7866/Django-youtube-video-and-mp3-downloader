@@ -226,7 +226,9 @@ class Worker:
                 nonlocal tail, result, last_output, stage, terminal_error
                 last_output = time.monotonic()
                 tail = (tail + line)[-3000:]
-                if line.startswith('ERROR:'):
+                if line.startswith(('BROWSING:', 'Traceback (most recent call last):')):
+                    terminal_error = None
+                if re.match(r'^(?:ERROR|[\w.]*Error|[\w.]*Exception):', line):
                     terminal_error = line.strip()[:1200]
                 next_stage = None
                 try:
