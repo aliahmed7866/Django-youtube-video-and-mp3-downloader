@@ -105,6 +105,12 @@ def player_site(tmp_path_factory):
           const data=await (await fetch('/bytes')).arrayBuffer();
           b.appendBuffer(data); await new Promise(r=>b.addEventListener('updateend',r,{once:true}));
           m.endOfStream(); v.play();""",
+        'frame-manifest': """const m=new MediaSource();v.src=URL.createObjectURL(m);
+          await new Promise(r=>m.addEventListener('sourceopen',r,{once:true}));
+          const b=m.addSourceBuffer('video/webm; codecs="vp8,vorbis"');
+          b.appendBuffer(await (await fetch('/bytes')).arrayBuffer());
+          await new Promise(r=>b.addEventListener('updateend',r,{once:true}));
+          m.duration=600;v.play();await (await fetch('/playlist.m3u8')).text();""",
         'manifest': "await (await fetch('/source-list')).text()",
         'drm': "v.dispatchEvent(new Event('encrypted', {bubbles:true}))",
         'popups': "window.open('/ad-landing'); window.open('/ad-landing'); v.src='/stream'; v.play()",
@@ -119,6 +125,7 @@ def player_site(tmp_path_factory):
         'locked': "v.src='/stream'",
         'challenge': "v.src='/stream'",
     }
+    scripts['long-stream'] = scripts['frame-manifest'].replace("await (await fetch('/playlist.m3u8')).text();", '')
     hits = []
     browser_agents = set()
     class Handler(BaseHTTPRequestHandler):
@@ -147,7 +154,7 @@ def player_site(tmp_path_factory):
             if path == '/recovered-stream' and ('visitor=public-demo' not in self.headers.get('Cookie', '') or '/transfer-403' not in self.headers.get('Referer', '') or self.headers.get('User-Agent') not in browser_agents):
                 self.send_error(403)
                 return
-            if path == '/source-list':
+            if path in ('/source-list', '/playlist.m3u8'):
                 body = (root / 'stream.m3u8').read_bytes()
                 mime = 'application/vnd.apple.mpegurl'
             elif path == '/stream0.ts':
@@ -210,6 +217,26 @@ def player_site(tmp_path_factory):
                 body = b'''document.querySelector('main').onclick=e=>{if(!e.isTrusted)return;
                   const v=document.createElement('video');v.muted=true;v.controls=true;document.querySelector('main').replaceWith(v);v.src='/stream';v.play()};'''
                 mime = 'application/javascript'
+            elif path in ('/ancestor-frame', '/ancestor-nested', '/ancestor-dialog', '/ancestor-partial-dialog'):
+                embed = 'https://www.blogger.com/ancestor-inner' if path == '/ancestor-nested' else 'https://www.blogger.com/video.g?token=fixture'
+                protected = 'role="dialog"' if 'dialog' in path else ''
+                position = 'left:250px;top:140px;width:40px;height:40px' if 'partial' in path else 'inset:0'
+                body = (f'<title>Outer overlay</title><iframe width="640" height="360" src="{embed}"></iframe>'
+                        f'<div id=cover {protected} style="position:fixed;{position};z-index:2147483647;background:transparent"></div>'
+                        '<script src="/ancestor-overlay.js"></script>').encode()
+                mime = 'text/html'
+            elif path == '/ancestor-inner':
+                body = b'<iframe width="580" height="300" src="https://media.example.org/lazy"></iframe><div class="ad-overlay" style="position:fixed;inset:0;z-index:9999"></div>'
+                mime = 'text/html'
+            elif path == '/ancestor-overlay.js':
+                body = b'''cover.onclick=()=>window.open('/ad-landing');let inserted=false;
+                  new MutationObserver(()=>{if(inserted||cover.style.pointerEvents!=='none')return;inserted=true;
+                    const next=cover.cloneNode();next.style.pointerEvents='auto';document.body.append(next);
+                    next.onclick=()=>window.open('/ad-landing');}).observe(cover,{attributes:true});'''
+                mime = 'application/javascript'
+            elif path == '/frame-manifest-parent':
+                body = b'<title>Frame manifest</title><iframe width="640" height="360" src="https://www.blogger.com/frame-manifest"></iframe>'
+                mime = 'text/html'
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
@@ -318,6 +345,17 @@ guard = public_download.check_connect
 public_download.check_connect = lambda addr: None if addr[:2] == ('127.0.0.1', port) else guard(addr)
 dial = browser_network.dial_public
 browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0.1',port)) if host in ('media.example.org','www.blogger.com') else dial(host,p)
+if os.environ.get('MEDIAHUB_FIXTURE_DROP_MEDIA_LOGS'):
+    import json, requests
+    original_request = requests.Session.request
+    def filtered_request(self, method, url, *args, **kwargs):
+        result = original_request(self, method, url, *args, **kwargs)
+        if url.startswith('http://127.0.0.1:') and url.endswith('/se/log'):
+            payload = result.json()
+            payload['value'] = [item for item in payload['value'] if not json.loads(item['message'])['message']['method'].startswith('Network.')]
+            result._content = json.dumps(payload).encode()
+        return result
+    requests.Session.request = filtered_request
 """)
     try:
         yield {**os.environ, 'PATH': str(root) + os.pathsep + os.environ['PATH'],
@@ -332,10 +370,13 @@ browser_network.dial_public = lambda host, p: socket.create_connection(('127.0.0
 @pytest.mark.parametrize('mode', ['lazy', 'blob', 'embed', 'record', 'manifest', 'locked', 'drm', 'gated',
                                   'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers',
                                   'overlay-frame','overlay-reinserted','overlay-dialog','overlay-logo','challenge-frame',
-                                  'blogger-frame','blogger-browser','theme-servers','select-servers'])
+                                  'blogger-frame','blogger-browser','theme-servers','select-servers',
+                                  'ancestor-frame','ancestor-nested','ancestor-dialog','ancestor-partial-dialog','frame-manifest-parent','long-stream'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
+    if mode == 'frame-manifest-parent':
+        env = {**env, 'MEDIAHUB_FIXTURE_DROP_MEDIA_LOGS': '1'}
     result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', '360',
                              str(tmp_path), f'https://media.example.org/{mode}', 'browser' if mode == 'blogger-browser' else 'extract'],
                             env=env, capture_output=True, text=True, timeout=80)
@@ -343,7 +384,12 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert result.returncode and 'BROWSING:' not in result.stdout
         return
     assert 'BROWSING:' in result.stdout, (result.stderr,hits)
-    if mode == 'overlay-dialog':
+    if mode == 'long-stream':
+        assert result.returncode and 'browser-only stream loaded' in result.stderr
+        assert '5-minute clips / 32 MB' in friendly_error(result.stderr)
+        assert 'RECORDING:' not in result.stderr and not list(tmp_path.glob('*.mp4'))
+        return
+    if mode in ('overlay-dialog', 'ancestor-dialog', 'ancestor-partial-dialog'):
         assert result.returncode and 'Browser could not activate Play' in result.stderr
         assert 'blocking Play' in friendly_error(result.stderr)
         assert '/stream' not in hits and '/ad-landing' not in hits
@@ -366,7 +412,7 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
                                        '-ar', '8000', '-f', 's16le', '-'])
         samples = array.array('h', pcm)
         assert len(samples) >= 7000 and max(samples) > 500
-    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream'}
+    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream', 'frame-manifest-parent':'/stream0.ts'}
     assert expected.get(mode, '/stream') in hits
     if mode in ('popups','redirect','repeated','overlay','overlay-frame','overlay-reinserted','overlay-logo'):
         assert '/ad-landing' not in hits
@@ -379,6 +425,15 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
         assert 'clicking an exposed part' in result.stderr
     if mode == 'named-servers':
         assert '/wrong-language' not in hits
+    if mode in ('ancestor-frame', 'ancestor-nested'):
+        assert '/ad-landing' not in hits
+        assert 'overlay(s) above the player iframe; ancestor depth=0' in result.stderr
+        if mode == 'ancestor-nested':
+            assert 'ancestor depth=1' in result.stderr
+    if mode == 'frame-manifest-parent':
+        assert 'source kind=blob' in result.stderr and 'duration=600' in result.stderr
+        assert 'Manifest found in the player frame resource history' in result.stderr
+        assert 'RECORDING:' not in result.stderr
     if mode in ('blogger-frame','blogger-browser','theme-servers','select-servers'):
         assert 'player kind=blogger-poster' in result.stderr
     if mode == 'blogger-frame':

@@ -1,10 +1,10 @@
 // Clear only advertising or empty transparent click-catchers above this control.
 // Never hide the player, its ancestors, forms, dialogs or access/consent UI.
-const target = arguments[0];
-target.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+const target = arguments[0], requested = arguments[1];
+if (!requested) target.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
 const r = target.getBoundingClientRect();
-const x = Math.floor((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
-const y = Math.floor((Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2);
+const x = requested ? Math.floor(requested.x) : Math.floor((Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2);
+const y = requested ? Math.floor(requested.y) : Math.floor((Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2);
 const parent = el => el.parentElement || el.getRootNode()?.host;
 const contains = (outer, inner) => {
   for (let el = inner; el; el = parent(el)) if (el === outer) return true;
@@ -68,7 +68,7 @@ let point = null;
 const decorative = centre?.matches('img[alt=""],svg[aria-hidden="true"]') &&
   !centre.closest('a,button,[role="button"],[tabindex],form') && !protectedLayer(centre);
 if (centre && contains(target, centre)) point = {x: 0, y: 0};
-else if (decorative) {
+else if (decorative && !requested) {
   const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
   const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
   for (const [fx, fy] of [[.15,.5],[.85,.5],[.5,.15],[.5,.85],[.15,.15],[.85,.85]]) {

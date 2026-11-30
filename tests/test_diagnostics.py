@@ -102,6 +102,32 @@ def test_silent_worker_is_stopped_and_explains_timeout(tmp_path, monkeypatch):
     assert 'attempt was stopped' in diagnostics.read_log(tmp_path / 'downloads' / job['id'] / 'download.log')
 
 
+def test_worker_uses_final_error_instead_of_repeating_browser_noise(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    job = store.add('https://media.example.org/video', 'video', '720')
+    monkeypatch.setattr('mediahub.worker.shutil.which', lambda _: '/test/ffmpeg')
+    script = "print('ERROR: earlier extractor error');print('Browser driver warning: dbus unavailable');print('ERROR: Browser-only source failed');print('DIAG:{\"stage\":\"network\",\"message\":\"Finished\"}');raise SystemExit(1)"
+    monkeypatch.setattr('mediahub.worker.command', lambda *args: [sys.executable, '-c', script])
+    with pytest.raises(RuntimeError) as error:
+        Worker(store).download(job)
+    assert str(error.value) == 'ERROR: Browser-only source failed'
+    report = diagnostics.read_log(tmp_path / 'downloads' / job['id'] / 'download.log')
+    assert report.count('Browser driver warning: dbus unavailable') == 1
+    assert 'Source 1 failed: ERROR: Browser-only source failed' in report
+
+
+def test_worker_does_not_keep_extractor_error_after_browser_traceback(tmp_path, monkeypatch):
+    store = Store(tmp_path)
+    job = store.add('https://media.example.org/video', 'video', '720')
+    monkeypatch.setattr('mediahub.worker.shutil.which', lambda _: '/test/ffmpeg')
+    script = "print('ERROR: Unsupported URL',flush=True);print('BROWSING:',flush=True);raise ValueError('Browser found no reusable video. No recognised player controls during discovery.')"
+    monkeypatch.setattr('mediahub.worker.command', lambda *args: [sys.executable, '-c', script])
+    with pytest.raises(RuntimeError) as error:
+        Worker(store).download(job)
+    assert str(error.value).startswith('ValueError: Browser found no reusable video.')
+    assert 'No video or recognised Play control' in friendly_error(str(error.value))
+
+
 def test_transfer_heartbeats_keep_slow_download_alive(tmp_path, monkeypatch):
     store = Store(tmp_path)
     job = store.add('https://media.example.org/video', 'video', '720')

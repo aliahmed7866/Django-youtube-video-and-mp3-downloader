@@ -151,23 +151,40 @@ def network_sources(driver, sources, requests_by_url, denied):
         res = p['response']
         status = int(res['status'])
         kind = p.get('type')
-        if kind in ('Document', 'Media') and status in (401, 402, 403):
-            denied[res['url']] = status
-        if kind in ('Document', 'Media') and status >= 400:
-            emit(driver.stage, f'HTTP {status} for {res["url"]} ({kind}).')
-        if status not in (200, 206):
-            continue
         url = res['url']
-        if not url.startswith(('http://', 'https://')):
-            continue
         mime = res['mimeType'].lower().split(';')[0]
         path = urlsplit(url).path.lower()
         manifest = 'mpegurl' in mime or mime == 'application/dash+xml' or path.endswith(('.m3u8', '.mpd'))
+        if (kind in ('Document', 'Media') or manifest) and status in (401, 402, 403):
+            denied[res['url']] = status
+        if (kind in ('Document', 'Media') or manifest) and status >= 400:
+            emit(driver.stage, f'HTTP {status} for {res["url"]} ({kind}).')
+        if status not in (200, 206):
+            continue
+        if not url.startswith(('http://', 'https://')):
+            continue
         if manifest:
             sources[url] = (0, time.monotonic())
         elif kind == 'Media' and mime.startswith(('video/', 'audio/')) and mime not in (
                 'video/mp2t', 'video/iso.segment', 'audio/iso.segment') and not path.endswith(('.ts', '.m4s')):
             sources[url] = (2, time.monotonic())
+
+
+def frame_manifest_sources(state, requests_by_url, denied, eligible_after):
+    """Supplement CDP with completed requests in this player's own document."""
+    candidates = {}
+    now = time.monotonic()
+    for item in state.get('manifests', []):
+        url = item['url']
+        if item['status'] not in (0, 200, 206) or url in denied or now - item['age'] < eligible_after:
+            continue
+        try:
+            public_page(url)
+        except ValueError:
+            continue
+        candidates[url] = 0
+        requests_by_url.setdefault(url, (state['url'], state['url']))
+    return candidates
 
 
 def load_blob(driver, video):
@@ -266,26 +283,63 @@ def close_popups(driver, main_window):
     return True
 
 
-def press_play(driver, state):
-    driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
-    # Start an existing element directly, so a page-wide click handler cannot
-    # consume the gesture before the player receives it.
-    if state['video'] and not state.get('advertising'):
-        driver.script('arguments[0].play().catch(()=>{})', state['video'])
+def clear_frame_overlays(driver, path, target, point):
+    """Hit-test the actual control point in every ancestor, including OOPIFs."""
+    if not path:
+        return
+    position = driver.script('''const r=arguments[0].getBoundingClientRect();return {
+      x:Math.floor((Math.max(0,r.left)+Math.min(innerWidth,r.right))/2)+arguments[1].x,
+      y:Math.floor((Math.max(0,r.top)+Math.min(innerHeight,r.bottom))/2)+arguments[1].y};''', target, point)
+    try:
+        for depth in reversed(range(len(path))):
+            switch_frame(driver, path[:depth])
+            parent = driver.script(INSPECT)
+            if parent['locked']:
+                raise ValueError(ACCESS)
+            if parent.get('challenge'):
+                raise ValueError('The site is showing a browser verification or CAPTCHA page.')
+            if parent['encrypted']:
+                raise ValueError(DRM)
+            position = driver.script('''const f=arguments[0], p=arguments[1], r=f.getBoundingClientRect();
+              return {x:r.left+(f.clientLeft+p.x)*r.width/f.offsetWidth,
+                      y:r.top+(f.clientTop+p.y)*r.height/f.offsetHeight};''', path[depth], position)
+            overlay = driver.script(CLEAR_OVERLAY, path[depth], position)
+            if overlay['cleared']:
+                emit('player', f'Cleared {overlay["cleared"]} overlay(s) above the player iframe; ancestor depth={depth}.')
+            if overlay.get('point') is None:
+                emit('player', f'The player iframe is covered on its parent page; ancestor depth={depth}; covering={overlay["covering"] or "outside viewport"}.')
+                return 'element click intercepted'
+            driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
+    finally:
+        switch_frame(driver, path)
+
+
+def press_play(driver, state, frame_path=()):
     control = state.get('skip') if state.get('advertising') else (
         state['button'] if not state.get('loaded') else None)
-    if not control:
+    target = control or state['video']
+    if not target:
         return
-    ident = control['element-6066-11e4-a52e-4f735466cecf']
     # A click-catcher can be inserted while WebDriver scrolls or hit-tests.
     # Inspect again after an intercepted click, with at most one immediate retry.
     for attempt in range(2):
         try:
-            overlay = driver.script(CLEAR_OVERLAY, control)
+            overlay = driver.script(CLEAR_OVERLAY, target)
             if overlay['cleared']:
                 emit('player', f'Cleared {overlay["cleared"]} overlay(s) covering the player control; '
                      f'empty transparent layers={overlay["blank"]}.')
             point = overlay.get('point')
+            if point is None:
+                return 'element click intercepted'
+            error = clear_frame_overlays(driver, frame_path, target, point)
+            if error:
+                return error
+            driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
+            if state['video'] and not state.get('advertising'):
+                driver.script('arguments[0].play().catch(()=>{})', state['video'])
+            if not control:
+                return
+            ident = control['element-6066-11e4-a52e-4f735466cecf']
             if point and (point['x'] or point['y']):
                 emit('player', 'Player artwork covers the centre; clicking an exposed part of the same Play control.')
                 try:
@@ -300,16 +354,16 @@ def press_play(driver, state):
             return None
         except RuntimeError as exc:
             error = str(exc)
-            if error not in ('element click intercepted', 'stale element reference', 'element not interactable', 'move target out of bounds'):
+            if error not in ('element click intercepted', 'stale element reference', 'no such frame', 'no such element', 'element not interactable', 'move target out of bounds'):
                 raise
             if error != 'element click intercepted' or attempt:
                 return error
 
 
-def choose_server(driver, state, server):
+def choose_server(driver, state, server, frame_path=()):
     if server.get('kind') != 'select':
         return press_play(driver, {**state, 'video': None, 'loaded': False,
-                                  'button': server['element'], 'advertising': False})
+                                  'button': server['element'], 'advertising': False}, frame_path)
     try:
         driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
         overlay = driver.script(CLEAR_OVERLAY, server['select'])
@@ -318,10 +372,13 @@ def choose_server(driver, state, server):
         if overlay.get('point') is None:
             emit('player', 'Another element is covering the server selector; leaving it unchanged.')
             return 'element click intercepted'
+        error = clear_frame_overlays(driver, frame_path, server['select'], overlay['point'])
+        if error:
+            return error
         ident = server['element']['element-6066-11e4-a52e-4f735466cecf']
         driver.call(f'/element/{ident}/click', {})
     except RuntimeError as exc:
-        if str(exc) not in ('stale element reference', 'element not interactable', 'no such element', 'element click intercepted'):
+        if str(exc) not in ('stale element reference', 'no such frame', 'element not interactable', 'no such element', 'element click intercepted'):
             raise
         return str(exc)
 
@@ -344,6 +401,7 @@ def discover(driver, url, scratch):
     frame_summaries = set()
     last_play_error = None
     seen_player = seen_video = False
+    unrecordable_blob = False
     while time.monotonic() < deadline:
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
@@ -356,10 +414,11 @@ def discover(driver, url, scratch):
             switched.update((state['url'], key) for key in state.get('activeServers', []))
             info = (len(path), urlsplit(state['url']).hostname or 'inline/error', state.get('ready', 'unknown'),
                     state.get('browserError', False), bool(state['video']), bool(state['button']), len(state['servers']),
-                    state.get('playerKind', 'unknown'), state.get('controlCount', 0), state.get('mediaError', 0))
+                    state.get('playerKind', 'unknown'), state.get('controlCount', 0), state.get('mediaError', 0),
+                    state.get('sourceKind', 'none'), state.get('readyState', 0), state.get('mediaDuration'), len(state.get('manifests', [])))
             if info not in frame_summaries and len(frame_summaries) < 48:
                 frame_summaries.add(info)
-                emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}; player kind={info[7]}; controls={info[8]}; media error={info[9]}.')
+                emit(driver.stage, f'Frame depth={info[0]}; host={info[1]}; ready={info[2]}; browser error={info[3]}; video={info[4]}; Play={info[5]}; alternative servers={info[6]}; player kind={info[7]}; controls={info[8]}; media error={info[9]}; source kind={info[10]}; media ready={info[11]}; duration={info[12]}; frame manifests={info[13]}.')
         if root.get('challenge'):
             raise ValueError('The site is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
         if root['locked']:
@@ -405,7 +464,7 @@ def discover(driver, url, scratch):
             can_attempt = state['skip'] if state['advertising'] else not state['playing']
             if can_attempt and tries < 5 and time.monotonic() - last >= 1:
                 emit('player', f'Player attempt {tries + 1}; nested depth={len(path)}; skip ad={bool(state["skip"])}.')
-                last_play_error = press_play(driver, state)
+                last_play_error = press_play(driver, state, path)
                 played[state['url']] = (tries + 1, time.monotonic())
             if state['advertising']:
                 eligible_after = time.monotonic()
@@ -414,7 +473,9 @@ def discover(driver, url, scratch):
                 time.sleep(.25)
                 continue
             candidates = {u: rank for u, (rank, seen) in sources.items()
-                          if seen >= eligible_after and requests_by_url.get(u, ('', ''))[0] == state['url']}
+                          if u not in denied and seen >= eligible_after and requests_by_url.get(u, ('', ''))[0] == state['url']}
+            frame_candidates = frame_manifest_sources(state, requests_by_url, denied, eligible_after)
+            candidates.update(frame_candidates)
             src = state['src']
             if (state['loaded'] and len(src) <= 8000 and src.startswith(('https://', 'http://'))
                     and not urlsplit(src).path.lower().endswith(('.ts', '.m4s'))):
@@ -427,12 +488,16 @@ def discover(driver, url, scratch):
                     write_blob(driver, size, scratch)
                     inspect_frames(driver)
                     return {'title': title, 'source': 'blob'}
+            if state.get('readyState', 0) >= 2 and state.get('sourceKind') in ('blob', 'stream') and not candidates and not state['duration']:
+                unrecordable_blob = True
             if candidates:
                 choice = min(candidates, key=candidates.get)
                 if choice != candidate_key:
                     candidate_key, first_seen = choice, time.monotonic()
                 if time.monotonic() - first_seen >= 2:
                     referer = requests_by_url.get(choice, ('', ''))[1] or state['url']
+                    if choice in frame_candidates:
+                        emit('download', 'Manifest found in the player frame resource history.')
                     emit('download', f'Player source selected: {choice}')
                     return {'title': title, 'source': choice, 'referer': referer}
             elif state['duration']:
@@ -450,14 +515,15 @@ def discover(driver, url, scratch):
                 server_attempts += 1
                 emit('player', f'Trying alternative server {server_attempts}/3; control={server.get("kind", "button")}; nested depth={len(path)}.')
                 switch_frame(driver, path)
-                error = choose_server(driver, state, server)
+                eligible_after = time.monotonic()
+                error = choose_server(driver, state, server, path)
                 if error:
                     emit('player', f'Server selection did not complete: {error}.')
                 switched.add((state['url'], server.get('key', server['label'])))
                 last_play_error = None
                 sources.clear()
                 first_seen = playable_since = candidate_key = None
-                eligible_after = server_wait = time.monotonic()
+                server_wait = time.monotonic()
         time.sleep(.25)
     if last_play_error == 'element click intercepted':
         raise ValueError('Browser could not activate Play: another element kept covering the control. '
@@ -466,6 +532,8 @@ def discover(driver, url, scratch):
         raise ValueError(NO_SOURCE + f' No recognised player controls during discovery; tried {server_attempts} alternative servers. See frame kinds in Diagnostics.')
     if not seen_video:
         raise ValueError(NO_SOURCE + f' Player controls were found, but no video appeared; tried {server_attempts} alternative servers. See Diagnostics.')
+    if unrecordable_blob:
+        raise ValueError(NO_SOURCE + ' A browser-only stream loaded without a reusable manifest or complete media file. Automatic recording is limited to finite clips of 300 seconds and 32 MB. Try another server or import a screen recording.')
     raise ValueError(NO_SOURCE + ' Player discovery timed out after 35 seconds. See the frame/player counts in Diagnostics.')
 
 

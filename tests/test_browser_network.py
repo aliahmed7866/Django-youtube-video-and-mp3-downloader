@@ -9,7 +9,7 @@ import time
 import pytest
 
 from mediahub import browser_network
-from mediahub.browser_probe import Driver, network_sources
+from mediahub.browser_probe import Driver, network_sources, frame_manifest_sources
 
 
 def read_exact(sock, size):
@@ -152,4 +152,36 @@ def test_network_failure_identifies_host_and_frame_without_query(capsys, monkeyp
     log = capsys.readouterr().err
     assert 'player.example.org' in log and 'frame-2' in log and 'Document' in log
     assert 'token' not in log and 'hidden' not in log
+    driver.http.close()
+
+
+def test_frame_manifests_exclude_old_ads_rejections_and_private_urls(monkeypatch):
+    monkeypatch.setattr('mediahub.browser_probe.time.monotonic', lambda: 100)
+    root = 'https://player.example.org/embed'
+    entries = [
+        ('https://cdn.example.org/ok.m3u8', 2, 200),
+        ('https://cdn.example.org/opaque.mpd', 2, 0),
+        ('https://cdn.example.org/advert.m3u8', 20, 200),
+        ('https://cdn.example.org/refused.m3u8', 1, 403),
+        ('https://cdn.example.org/missing.m3u8', 1, 404),
+        ('https://cdn.example.org/denied.m3u8', 1, 0),
+        ('http://127.0.0.1/private.m3u8', 1, 200),
+        ('https://user:secret@cdn.example.org/file.m3u8', 1, 200),
+    ]
+    state = {'url': root, 'manifests': [dict(url=u, age=a, status=s) for u,a,s in entries]}
+    requests = {}
+    found = frame_manifest_sources(state, requests, {'https://cdn.example.org/denied.m3u8':403}, 90)
+    assert set(found) == {'https://cdn.example.org/ok.m3u8', 'https://cdn.example.org/opaque.mpd'}
+    assert all(value == (root, root) for value in requests.values())
+
+
+def test_fetch_manifest_http_rejection_is_recorded(monkeypatch):
+    driver = Driver(12345)
+    url = 'https://cdn.example.org/denied.m3u8'
+    event = {'method':'Network.responseReceived', 'params':{'type':'Fetch',
+        'response':{'url':url,'status':403,'mimeType':'text/html'}}}
+    monkeypatch.setattr(driver, 'call', lambda *args: [{'message':json.dumps({'message':event})}])
+    sources, denied = {}, {}
+    network_sources(driver, sources, {}, denied)
+    assert denied == {url:403} and not sources
     driver.http.close()

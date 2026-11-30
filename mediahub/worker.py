@@ -85,6 +85,8 @@ def friendly_error(message):
         return 'No video or recognised Play control appeared. Try another episode source and share its page link with Diagnostics.'
     if 'player controls were found, but no video appeared' in lower:
         return 'Media Hub found player controls, but the video did not load. Open Diagnostics to see the player and server attempts, or change the episode source.'
+    if 'browser-only stream loaded' in lower:
+        return 'The player loaded a browser-only stream, but no downloadable manifest or complete file was found. Automatic recording is limited to 5-minute clips / 32 MB. Try another server or import a screen recording.'
     if 'browser found no reusable video' in lower:
         return 'Browser playback found no reusable video within its search window. Open Diagnostics to see whether the page or player loaded; you can also import an Android screen recording.'
     if 'browser playback could not start' in lower or 'session not created' in lower or 'browser playback timed out' in lower:
@@ -214,15 +216,20 @@ class Worker:
         for attempt_index, fallback in enumerate(attempts):
             result = None
             tail = ''
+            terminal_error = None
             started = time.monotonic()
             last_output = started
             stage = 'browser_start' if fallback == 'browser' or job.get('mode') == 'browser' else 'extract'
             self.store.update(job['id'], stage=stage, stage_at=time.time())
             process = None
             def consume(line):
-                nonlocal tail, result, last_output, stage
+                nonlocal tail, result, last_output, stage, terminal_error
                 last_output = time.monotonic()
                 tail = (tail + line)[-3000:]
+                if line.startswith(('BROWSING:', 'Traceback (most recent call last):')):
+                    terminal_error = None
+                if re.match(r'^(?:ERROR|[\w.]*Error|[\w.]*Exception):', line):
+                    terminal_error = line.strip()[:1200]
                 next_stage = None
                 try:
                     if line.startswith('DIAG:'):
@@ -301,7 +308,7 @@ class Worker:
                             self.store.update(job['id'], status='cancelled')
                         return
 
-                    last_error = tail[-1200:] or 'Download did not produce a file.'
+                    last_error = terminal_error or tail[-1200:] or 'Download did not produce a file.'
                     can_browse = can_browse and fallback != 'browser' and social_source_missing(tail)
                     if attempt_index + 1 == len(attempts):
                         if can_browse:

@@ -57,6 +57,15 @@ query('select.mirror,select[data-server-select]').filter(usableServer).forEach((
 const servers = serverItems.filter(item => !item.active).slice(0,5);
 const activeServers = serverItems.filter(item => item.active).map(item => item.key);
 const video = videos[0], src = video?.currentSrc || video?.src || '';
+const manifests = performance.getEntriesByType('resource').filter(entry => {
+  if (!['fetch','xmlhttprequest','video','audio','other'].includes(entry.initiatorType) || entry.name.length > 8000) return false;
+  try {
+    const url = new URL(entry.name), mime = entry.contentType || '';
+    return ['http:','https:'].includes(url.protocol) &&
+      (/\.(m3u8|mpd)$/i.test(url.pathname) || /mpegurl|application\/dash\+xml/i.test(mime));
+  } catch { return false; }
+}).slice(-32).map(entry => ({url:entry.name, age:Math.max(0,performance.now()-entry.startTime)/1000,
+  status:entry.responseStatus || 0}));
 const advertising = Boolean(query('.vjs-ad-playing,.jw-flag-ads,[data-ad-playing="true"]').some(visible) || skip);
 const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &&
   !/(?:^|[\W_])(?:advert|advertisement|banner|sponsor)(?:[\W_]|$)/i.test(
@@ -68,6 +77,10 @@ return {
   browserError: location.protocol === 'chrome-error:',
   playerKind: poster ? 'blogger-poster' : videos.length ? 'video' : button ? 'play-control' : blogger ? 'blogger-empty' : 'none',
   mediaError: videos[0]?.error?.code || 0,
+  sourceKind: src.startsWith('blob:') ? 'blob' : src.startsWith('data:') ? 'data' : /^https?:/.test(src) ? 'http' : video?.srcObject ? 'stream' : 'none',
+  readyState: video?.readyState || 0,
+  mediaDuration: Number.isFinite(video?.duration) ? Math.round(video.duration) : null,
+  manifests,
   controlCount: controls.length,
   challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
   locked, encrypted: Boolean(window.__mediaHubEncrypted || video?.mediaKeys),

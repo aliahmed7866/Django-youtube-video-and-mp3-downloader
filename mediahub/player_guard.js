@@ -1,6 +1,9 @@
 // Installed before page scripts, in each frame of this temporary browser.
 (() => {
   window.__mediaHubBlocked = 0;
+  // Retain a bounded resource history for frames whose manifest requests may
+  // not reach ChromeDriver's page performance log. No fetch/XHR patching.
+  performance.setResourceTimingBufferSize(1000);
   document.addEventListener('encrypted', () => { window.__mediaHubEncrypted = true; }, true);
   const blockedOpen = () => { window.__mediaHubBlocked++; return null; };
   // Player libraries sometimes wrap/redefine window.open during startup. A
