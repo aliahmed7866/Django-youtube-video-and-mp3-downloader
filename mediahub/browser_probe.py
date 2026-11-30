@@ -267,7 +267,7 @@ def close_popups(driver, main_window):
 
 
 def press_play(driver, state):
-    driver.script('window.__mediaHubPlayerActive = true')
+    driver.script('window.__mediaHubBlockPopups?.(); window.__mediaHubPlayerActive = true')
     # Start an existing element directly, so a page-wide click handler cannot
     # consume the gesture before the player receives it.
     if state['video'] and not state.get('advertising'):
@@ -276,13 +276,23 @@ def press_play(driver, state):
         state['button'] if not state.get('loaded') else None)
     if not control:
         return
-    driver.script(CLEAR_OVERLAY, control)
     ident = control['element-6066-11e4-a52e-4f735466cecf']
-    try:
-        driver.call(f'/element/{ident}/click', {})
-    except RuntimeError as exc:
-        if str(exc) not in ('element click intercepted', 'stale element reference', 'element not interactable'):
-            raise
+    # A click-catcher can be inserted while WebDriver scrolls or hit-tests.
+    # Inspect again after an intercepted click, with at most one immediate retry.
+    for attempt in range(2):
+        try:
+            overlay = driver.script(CLEAR_OVERLAY, control)
+            if overlay['cleared']:
+                emit('player', f'Cleared {overlay["cleared"]} overlay(s) covering the player control; '
+                     f'empty transparent layers={overlay["blank"]}.')
+            driver.call(f'/element/{ident}/click', {})
+            return None
+        except RuntimeError as exc:
+            error = str(exc)
+            if error not in ('element click intercepted', 'stale element reference', 'element not interactable'):
+                raise
+            if error != 'element click intercepted' or attempt:
+                return error
 
 
 def discover(driver, url, scratch):
@@ -300,6 +310,7 @@ def discover(driver, url, scratch):
     server_wait = time.monotonic()
     last_summary, summary_at = None, 0
     frame_summaries = set()
+    last_play_error = None
     while time.monotonic() < deadline:
         close_popups(driver, main_window)
         network_sources(driver, sources, requests_by_url, denied)
@@ -330,12 +341,15 @@ def discover(driver, url, scratch):
         summary = (len(frames), sum(bool(s['video']) for _, s in frames),
                    sum(bool(s['button']) for _, s in frames), len(sources),
                    bool(players and players[0][1]['loaded']), bool(players and players[0][1]['advertising']),
-                   sum(s.get('blocked', 0) for _, s in frames), sum(len(s['servers']) for _, s in frames))
+                   sum(s.get('blocked', 0) for _, s in frames), sum(len(s['servers']) for _, s in frames),
+                   sum(s.get('overlays', 0) for _, s in frames))
         if summary != last_summary or time.monotonic() - summary_at >= 5:
-            emit(driver.stage, f'Frames={summary[0]}; video players={summary[1]}; Play controls={summary[2]}; media candidates={summary[3]}; loaded={summary[4]}; ad playing={summary[5]}; blocked popups/redirects={summary[6]}; alternative servers={summary[7]}; {max(0, deadline-time.monotonic()):.0f}s left.')
+            emit(driver.stage, f'Frames={summary[0]}; video players={summary[1]}; Play controls={summary[2]}; media candidates={summary[3]}; loaded={summary[4]}; ad playing={summary[5]}; blocked popups/redirects={summary[6]}; alternative servers={summary[7]}; overlays cleared={summary[8]}; {max(0, deadline-time.monotonic()):.0f}s left.')
             summary_at, last_summary = time.monotonic(), summary
         if players:
             path, state = players[0]
+            if state.get('challenge'):
+                raise ValueError('The player is showing a browser verification or CAPTCHA page. Browser playback cannot continue automatically.')
             if state['locked']:
                 raise ValueError(ACCESS)
             if state['url'] in denied:
@@ -354,7 +368,7 @@ def discover(driver, url, scratch):
             can_attempt = state['skip'] if state['advertising'] else not state['playing']
             if can_attempt and tries < 5 and time.monotonic() - last >= 1:
                 emit('player', f'Player attempt {tries + 1}; nested depth={len(path)}; skip ad={bool(state["skip"])}.')
-                press_play(driver, state)
+                last_play_error = press_play(driver, state)
                 played[state['url']] = (tries + 1, time.monotonic())
             if state['advertising']:
                 eligible_after = time.monotonic()
@@ -400,10 +414,14 @@ def discover(driver, url, scratch):
                 press_play(driver, {**state, 'video': None, 'loaded': False,
                                     'button': server['element'], 'advertising': False})
                 switched.add((state['url'], server['label']))
+                last_play_error = None
                 sources.clear()
                 first_seen = playable_since = candidate_key = None
                 eligible_after = server_wait = time.monotonic()
         time.sleep(.25)
+    if last_play_error == 'element click intercepted':
+        raise ValueError('Browser could not activate Play: another element kept covering the control. '
+                         'No recognised removable overlay cleared the obstruction. See Diagnostics.')
     raise ValueError(NO_SOURCE + ' Player discovery timed out after 35 seconds. See the frame/player counts in Diagnostics.')
 
 
