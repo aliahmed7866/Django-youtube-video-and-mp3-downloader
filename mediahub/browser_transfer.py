@@ -56,8 +56,9 @@ class BrowserBody(io.RawIOBase):
 
     def close(self):
         if not self.closed:
-            with suppress(Exception):
-                self.transport.call('close', self.ident, check_limit=False)
+            if not self.transport.closing:
+                with suppress(Exception):
+                    self.transport.call('close', self.ident, check_limit=False)
             self.transport.active.discard(self)
             self.buffer.clear()
         super().close()
@@ -70,6 +71,7 @@ class BrowserTransport:
         self.received = self.requests = 0
         self.heartbeat = time.monotonic()
         self.active = set()
+        self.closing = False
         driver.call('/timeouts', {'script': 20000})
 
     def call(self, operation, ident, options=None, check_limit=True):
@@ -79,7 +81,8 @@ class BrowserTransport:
             emit('download', f'Browser media transfer active; requests={self.requests}; bytes={self.received}.')
             self.heartbeat = time.monotonic()
         try:
-            reply = self.driver.call('/execute/async', {'script': SCRIPT, 'args': [operation, ident, options]}, timeout=25)
+            reply = self.driver.call('/execute/async', {'script': SCRIPT, 'args': [operation, ident, options]},
+                                     timeout=2 if operation in ('close', 'close_all') else 25)
         except (ValueError, RuntimeError, RequestException) as exc:
             raise TransportError('Browser media session could not finish the request.') from exc
         if reply.get('error'):
@@ -116,6 +119,12 @@ class BrowserTransport:
         return response
 
     def close(self):
+        if self.closing:
+            return
+        self.closing = True
+        if self.active:
+            with suppress(Exception):
+                self.call('close_all', '', check_limit=False)
         for body in list(self.active):
             body.close()
 

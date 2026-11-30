@@ -93,7 +93,7 @@ def check_connect(address):
         raise PermissionError('Only public Internet destinations can be downloaded.')
 
 
-def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=PublicYoutubeDL):
+def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=None):
     last_percent = None
     heartbeat = 0
 
@@ -134,7 +134,7 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
         opts['http_headers'] = {'Referer': public_page(referer)}
     if user_agent:
         opts.setdefault('http_headers', {})['User-Agent'] = user_agent
-    with ydl_type(opts) as ydl:
+    with (ydl_type or PublicYoutubeDL)(opts) as ydl:
         emit('extract', f'Reading {url}; request timeout=20s; retries=3.')
         ydl.add_info_extractor(PageExtractor())
         info = ydl.extract_info(url, download=False)

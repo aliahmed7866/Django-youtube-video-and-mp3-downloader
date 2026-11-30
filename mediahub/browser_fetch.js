@@ -10,6 +10,10 @@ const timeout = async (promise, controller) => {
   } finally { clearTimeout(timer); }
 };
 (async () => {
+  if (operation === 'close_all') {
+    for (const transfer of transfers.values()) transfer.controller.abort();
+    transfers.clear(); return {};
+  }
   if (operation === 'open') {
     const controller = new AbortController();
     try {

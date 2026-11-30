@@ -110,7 +110,7 @@ def browser_session(binary, executable, proxy, scratch):
         if driver:
             if not driver.url.endswith('/session'):
                 with suppress(Exception):
-                    driver.call('', method='DELETE')
+                    driver.call('', method='DELETE', timeout=3)
             driver.http.close()
         process.terminate()
         try:

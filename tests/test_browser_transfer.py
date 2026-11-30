@@ -24,6 +24,10 @@ class Driver:
         if operation == 'close':
             self.cancelled = ident
             return {}
+        if operation == 'close_all':
+            self.cancelled = 'all'
+            assert kwargs['timeout'] == 2
+            return {}
         chunk = next(self.chunks, b'')
         return {'data':base64.b64encode(chunk).decode(), 'done':not chunk}
 
@@ -74,6 +78,7 @@ def test_browser_http_refusal_preserves_status_and_closes_response():
     assert error.value.status == 403
     transport.close()
     assert not transport.active
+    assert transport.driver.cancelled == 'all'
 
 
 def test_transfer_budget_preserves_traffic_already_consumed():
