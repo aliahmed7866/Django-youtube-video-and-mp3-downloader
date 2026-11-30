@@ -1,0 +1,62 @@
+# Anime pages: compatibility and evidence
+
+Checked 30 November 2026. Research window: 30 May–30 November 2026.
+Community posts are reports, not verification that an episode downloads today.
+The implementation supports public player patterns and user-supplied sources;
+it does not ship a list of permanently supported mirrors.
+
+## What the recent reports show
+
+| Source | Reported behavior | Media Hub response |
+| --- | --- | --- |
+| [AnimePahe / Animetsu discussion, 4 June 2026](https://www.reddit.com/r/animeapp/comments/1twr53e/whats_happening_now_with_animepahe_and_animetsu/) | Users report verification loops, provider changes and inconsistent availability in extensions. | Fresh anonymous browser discovery, explicit access/verification errors, editable sources and independent backup episode links. |
+| [Miruro discussion, 28 June 2026](https://www.reddit.com/r/animepiracy/comments/1uhp2fb/miruro_is_now_testing_beta_and_it_highly/) | A user switches between Animetsu, Miruro, Anikage and AllManga based on title, player and quality; another reports click redirects. | Source bookmarks, popup/redirect guards, browser-first series downloads and ordered fallback links. |
+| [Recent Miruro server discussion](https://www.reddit.com/r/miruro/comments/1wbtanw/what_is_going_on_with_the_site_miruro/) | Reports cover unavailable servers and alternative sources, including AniKoto, with subtitle differences. | Review season/language before queuing; change an episode source without losing its series position. No automatic episode equivalence or subtitle guarantee. |
+
+The [Miruro domain directory](https://www.miruro.com/) currently lists
+`www.miruro.cx` / `miruro.cx` and an Anivault partner link. Older posts and the
+submitted diagnostics use other domains. Use the directory to check current
+links rather than assuming a familiar brand name makes a mirror official.
+Domain names and Reddit recommendations are not compatibility tests.
+
+## Player handling
+
+The submitted log from revision `4f628c8` shows the blank click-catcher was
+cleared, then an empty-alt player logo intercepted clicks at the centre of a
+custom `media-play-button`. The update samples exposed points inside that same
+control and uses a normal WebDriver pointer click when the hit test confirms
+the control receives it. Artwork remains intact. This is generic handling for
+the reported layout, not a selector tied to a temporary ad ID.
+
+[Vidstack's Play-button documentation](https://vidstack.io/docs/player/components/buttons/play-button/)
+describes the custom control's normal press behavior. Media Hub continues to
+use player controls, nested frame inspection and media network discovery.
+It does not disable CORS, frame restrictions, browser security or access gates.
+
+## Verification matrix
+
+| Capability | Evidence in this change | Limit |
+| --- | --- | --- |
+| Logo over Play in a nested iframe | Chromium fixture reproduces a custom Play control, decorative logo and reinserted transparent click-catchers; download completes without visiting the ad landing page. | The exact live Miruro episode URL was omitted from the report, so its end-to-end download is not verified. |
+| Dialog protection | Browser tests keep unknown/access dialogs blocking the control, even if a corner is exposed. | A fully covered control can still fail rather than removing unknown UI. |
+| Public series link discovery | Browser fixture extracts 1, 2, 2.5 and 10 in numeric order, deduplicates and ignores offsite/form links without visiting episode pages. | Same-host anchors on the current page only; no automatic pagination or season selection. |
+| Large ordered queues | API/database tests import 120 episodes, check ordered claims, atomic capacity checks and concurrent duplicate submissions. | 500 per import; 1,000 active/queued overall; one worker download at a time. |
+| Source fallback | Worker test fails source one with a partial file, succeeds source two in a fresh attempt folder, retains logs and records the active source. | Backups must be supplied and matched by the user; remote availability is independent. |
+| Restart, cancellation and retries | Tests cover paused groups, interrupted jobs, retries preserving group position and avoiding already active duplicates. | Interrupted episodes need retry; no guarantee of byte-level resume. |
+| ZIP export | Tests inspect archive names, order, CRC, completed-only contents and producer shutdown after client disconnect. | Only episodes already complete when export starts are included. |
+| Mobile controls | Browser workflow at 360 px and 1,280 px covers preview/range selection, queue, pause, source replacement, ZIP, bookmarks and discovery review. | UI tests use local fixtures; discovery's separate integration test uses a real browser. |
+
+AnimePahe, Animetsu, AniKoto, AllManga, Anikage and current Miruro mirrors have
+not each passed live end-to-end episode downloads in this change. The added
+patterns and source controls improve compatibility without claiming universal
+site support. Verification, accounts, payment, permission restrictions and DRM
+stop that source. Download public material you have permission to save.
+
+## Diagnosing a remaining failure
+
+Use the episode's **Diagnostics** action after trying browser playback. It now
+records exposed-control clicks, cleared overlays, source attempts and the final
+active hostname alongside the existing frame/player/network stages. For link
+discovery failures, open **Check setup / get log** and look for **LAST SERIES
+LINK SEARCH**. Reports omit URL paths and queries, so supply the public episode
+page separately if reproducing its specific player is needed.

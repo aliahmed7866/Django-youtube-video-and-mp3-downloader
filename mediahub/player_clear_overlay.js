@@ -52,4 +52,29 @@ for (let i = 0; i < 4; i++) {
   cleared++;
 }
 window.__mediaHubOverlaysCleared = (window.__mediaHubOverlaysCleared || 0) + cleared;
-return {cleared, blank, covering};
+// A decorative logo may cover the centre of a large Play control. Find a
+// genuinely exposed part of that same control, without hiding the artwork.
+const hit = (px, py) => {
+  let el = document.elementFromPoint(px, py);
+  for (let depth = 0; el?.shadowRoot && depth < 16; depth++) {
+    const inner = el.shadowRoot.elementFromPoint(px, py);
+    if (!inner || inner === el) break;
+    el = inner;
+  }
+  return el;
+};
+const centre = hit(x, y);
+let point = null;
+const decorative = centre?.matches('img[alt=""],svg[aria-hidden="true"]') &&
+  !centre.closest('a,button,[role="button"],[tabindex],form') && !protectedLayer(centre);
+if (centre && contains(target, centre)) point = {x: 0, y: 0};
+else if (decorative) {
+  const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
+  const top = Math.max(0, r.top), bottom = Math.min(innerHeight, r.bottom);
+  for (const [fx, fy] of [[.15,.5],[.85,.5],[.5,.15],[.5,.85],[.15,.15],[.85,.85]]) {
+    const px = Math.floor(left + (right-left)*fx), py = Math.floor(top + (bottom-top)*fy);
+    const el = hit(px, py);
+    if (el && contains(target, el)) { point = {x: px-x, y: py-y}; break; }
+  }
+}
+return {cleared, blank, covering, point};

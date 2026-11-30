@@ -54,9 +54,35 @@ The CLI uses `MEDIAHUB_DATA_DIR` when set, otherwise the default data folder. Ad
 
 Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Each job saves at most one video.
 
-The initial view includes 200 jobs with active downloads always first; Show more history expands this up to 5,000 jobs. Counts cover all stored jobs; search and filters apply to the loaded history. Queued work is processed oldest first. At most 20 active/queued jobs are accepted. Each source stream is limited to 2 GB, and a download times out after two hours; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed partial files remain until their job is removed.
+The initial view includes 200 jobs with active downloads always first; Show more history expands this up to 5,000 jobs. Counts cover all stored jobs; search and filters apply to the loaded history. A series view includes every episode in that group. Queued work is processed oldest first, one download at a time. At most 1,000 active/queued jobs are accepted, with up to 500 episodes per series import. Each source stream is limited to 2 GB, and an episode times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
 
 Pause queue stops upcoming downloads while allowing the current download to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
+
+## Series queues and changing sources
+
+Update the existing Termux installation:
+
+```bash
+cd ~/Django-youtube-video-and-mp3-downloader && bash termux/update.sh
+```
+
+Refresh Media Hub, then expand **Download a series or several episodes**.
+
+1. Paste a public series/episode-list page and choose **Find episodes**, or paste one episode page per line and choose **Review links**. Discovery reads links on the current page in a fresh Chromium session; it does not start downloads.
+2. Name the series, including season and language. Review the episode list and select all, individual entries, or a range of row numbers. Discovered numbered links are sorted numerically; pasted links keep your order.
+3. Add up to two backup pages per episode if desired. Each must be the same episode, season and language. You can also paste lines as `Episode 1 | primary URL | backup URL | second backup URL`.
+4. Choose MP4/MP3 and quality in **Add to your collection** above. Browser playback is enabled by default for series, which helps pages that expose their video only after Play. Choose **Queue selected episodes**.
+5. In **Your series**, view all episodes in order, pause/resume the group, retry failed/cancelled episodes, cancel remaining work, or save completed episodes together as a ZIP. ZIP names begin with an order number and episode label; the archive streams without creating a second copy on the server.
+
+A failed episode does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled episode replaces its page and requeues it in the same series position. Pause affects upcoming episodes; the current download finishes. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same episode.
+
+Use **My sources & player compatibility** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. Domains and providers change, so bookmarks are user-managed. There is no automatic cross-site title/episode matching.
+
+**Find episodes** is limited to links on the loaded page with episode labels or recognizable episode-list markup, including open shadow roots. It does not guess hidden API URLs, follow pagination, choose a season, or import buttons without links. Import further pages separately or paste their links. The search has a 75-second outer limit, and its log is included in **Check setup / get log**. This release queues existing episodes; it does not schedule checks for future releases.
+
+The covered-Play recovery now hit-tests exposed areas of the same Play control when decorative artwork covers its centre. It keeps the existing transparent-overlay and popup guards. This was tested with a nested custom player matching the reported `media-play-button` plus logo obstruction. Unknown dialogs, verification, login, payment and DRM remain stopping conditions. Full-length episodes require an accessible stream or file: the existing five-minute/32 MB recording fallback is not an entire-series recording solution. Separate subtitle tracks are not automatically downloaded or burned in; check sub/dub and subtitle availability before a large batch.
+
+See [the anime compatibility notes](docs/ANIME_COMPATIBILITY.md) for the recent Reddit research, supported player patterns, verified tests and remaining live-site checks. Site names are not a guarantee that every episode or mirror works.
 
 ## Storage and service management
 

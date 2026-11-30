@@ -9,6 +9,7 @@
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="{{ url_for('static',filename='app.css') }}">
   <script defer src="{{ url_for('static',filename='app.js') }}"></script>
+  <script defer src="{{ url_for('static',filename='series.js') }}"></script>
 </head>
 <body><div class="shell">
 <header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">← Admin hub</a></div></header>
@@ -31,7 +32,42 @@
     </form>
     <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>
   </section>
+  <details class="help series-composer" id="series-import">
+    <summary>Download a series or several episodes</summary>
+    <p>Find links on a series page, or paste one episode per line. Review the order and sub/dub, then queue the selected episodes. Up to 500 per import; downloads run one at a time.</p>
+    <label for="series-page">Series / episode-list page</label>
+    <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
+    <label for="series-text">Or paste episode links</label>
+    <textarea id="series-text" rows="5" maxlength="1900000" placeholder="https://site.example/episode-1&#10;https://site.example/episode-2"></textarea>
+    <p class="hint">Optional format: <code>Episode 1 | primary link | backup link | second backup</code>. Backups must be the same episode, season and language. Existing saved/queued matches are skipped.</p>
+    <button id="preview-series" type="button">Review links</button>
+    <p id="series-status" role="status" aria-live="polite"></p>
+    <div id="series-preview" hidden>
+      <label for="series-name">Series name / season / language</label><input id="series-name" maxlength="160" placeholder="Series name · Season 1 · Sub">
+      <div class="series-range"><button id="select-episodes" type="button">Select all</button><button id="clear-episodes" type="button">Clear selection</button>
+        <label>From row <input id="episode-from" type="number" min="1" value="1"></label><label>To <input id="episode-to" type="number" min="1" value="12"></label><button id="range-episodes" type="button">Select range</button></div>
+      <p id="episode-count" role="status"></p><div id="episode-list"></div>
+      <label class="choice"><input type="checkbox" id="series-browser" checked> Use browser playback for this series</label>
+      <p class="hint">Uses the MP4/MP3 and quality choices in Add download above. A failed episode does not stop later episodes.</p>
+      <button class="primary" id="queue-series" type="button">Queue selected episodes</button>
+    </div>
+  </details>
+  <section id="series-section" class="collection" hidden aria-labelledby="series-title"><h2 id="series-title">Your series</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div></section>
+  <details class="help" id="source-bookmarks"><summary>My sources &amp; player compatibility</summary>
+    <p>Keep your current source links here. Open a source to find the matching episode, then copy its link. Domains and providers can change; remove and replace an outdated bookmark here.</p>
+    <div id="saved-sources"></div>
+    <form id="source-form"><label for="source-name">Source name</label><input id="source-name" maxlength="80" required placeholder="My anime source">
+      <label for="source-url">Current home or series link</label><input id="source-url" type="url" required maxlength="8000" placeholder="https://…">
+      <label class="choice"><input type="checkbox" id="source-browser" checked> Prefer browser playback</label><button type="submit">Save source</button></form><p id="source-status" role="status"></p>
+    <details><summary>What the recent site research means</summary>
+      <p>June–November 2026 reports discuss Miruro, AnimePahe, Animetsu, AniKoto and AllManga, with changing providers, verification and subtitle differences. Site names are research leads, not a claim that every episode downloads.</p>
+      <p>The browser handles nested players, Vidstack-style controls, exposed Play-button areas, labelled ads, transparent overlays and anonymous session cookies. Verification, login, payment and DRM stop that source. No saved account cookies are imported.</p>
+      <p>For Miruro, check its <a href="https://www.miruro.com/" target="_blank" rel="noopener noreferrer">official domain directory</a>. The current directory was checked on 30 November 2026.</p>
+      <p>Reports: <a href="https://www.reddit.com/r/animeapp/comments/1twr53e/whats_happening_now_with_animepahe_and_animetsu/" target="_blank" rel="noopener noreferrer">AnimePahe / Animetsu provider changes</a> · <a href="https://www.reddit.com/r/miruro/comments/1wbtanw/what_is_going_on_with_the_site_miruro/" target="_blank" rel="noopener noreferrer">Miruro server issues and alternatives</a>.</p>
+    </details>
+  </details>
   <section class="collection" aria-labelledby="collection-title">
+    <div id="series-filter" hidden><p id="series-filter-name"></p><button id="all-downloads" type="button">Show all downloads</button></div>
     <div class="collection-heading"><div><p class="eyebrow">READY WHEN YOU ARE</p><h2 id="collection-title">Your collection <span id="count">0</span></h2></div><p id="storage" class="hint"></p></div>
     <div class="toolbar"><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select><input id="search" type="search" aria-label="Search downloads" placeholder="Search your collection"></div></div>
     <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
@@ -60,5 +96,11 @@
   <p id="diagnostics-status" role="status" aria-live="polite"></p>
   <label for="diagnostics-report">Diagnostic report</label><textarea id="diagnostics-report" readonly spellcheck="false"></textarea>
   <div class="diagnostics-actions"><button id="copy-diagnostics" class="secondary">Copy log</button><a id="save-diagnostics" class="secondary" download>Save log</a><button id="refresh-diagnostics" class="secondary">Refresh log</button><button id="check-browser" class="secondary">Check browser setup</button></div>
+</dialog>
+<dialog id="source-dialog" aria-labelledby="replace-source-title"><div class="player-heading"><h2 id="replace-source-title">Change episode source</h2><button id="close-source" type="button">Close</button></div>
+  <p>Use another public page for this same episode, season and language. Saving puts the episode back in its existing queue position.</p>
+  <form id="replace-source-form"><label for="replacement-url">Episode page</label><input id="replacement-url" type="url" required maxlength="8000">
+    <label for="replacement-backups">Optional backup pages, one per line (up to two)</label><textarea id="replacement-backups" rows="3"></textarea>
+    <label class="choice"><input type="checkbox" id="replacement-browser" checked> Use browser playback</label><button class="primary" type="submit">Save source &amp; retry</button></form><p id="replace-source-status" role="status"></p>
 </dialog>
 </body></html>

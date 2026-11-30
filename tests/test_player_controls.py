@@ -107,3 +107,17 @@ def test_popup_guard_accepts_library_redefinition(controls_driver):
 def test_blocked_play_has_specific_error():
     message = friendly_error('ERROR: Browser could not activate Play: another element kept covering the control.')
     assert 'blocking Play' in message and 'Diagnostics' in message
+
+
+def test_logo_over_centre_uses_exposed_button_without_hiding_image(controls_driver):
+    driver = controls_driver
+    control = show(driver, '<img alt="" draggable="false" style="position:absolute;left:170px;top:110px;width:60px;height:40px;z-index:99999" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E">', button_style='width:200px;height:60px;')
+    assert browser_probe.press_play(driver, {'video':None,'button':control,'loaded':False}) is None
+    assert driver.script('return window.__clicks') == 1
+    assert driver.script('return getComputedStyle(document.querySelector("img")).display') != 'none'
+
+
+def test_partial_dialog_does_not_use_uncovered_corners(controls_driver):
+    driver = controls_driver
+    control = show(driver, '<div role="dialog" style="position:absolute;left:170px;top:110px;width:60px;height:40px;z-index:99999">Confirm</div>', button_style='width:200px;height:60px;')
+    assert driver.script(browser_probe.CLEAR_OVERLAY, control)['point'] is None

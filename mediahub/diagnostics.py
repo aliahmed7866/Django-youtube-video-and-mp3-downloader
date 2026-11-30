@@ -140,6 +140,7 @@ def report(store, job=None, workers=None):
         lines.append(f'{name}: {"running" if running else "stopped"}')
     if job:
         lines.extend(['', f'Job: {job["id"]}', f'Site: {urlsplit(job["url"]).hostname or "unknown"}',
+                      f'Active source: {urlsplit(job.get("active_url") or job["url"]).hostname or "unknown"}',
                       f'Mode: {job.get("mode", "auto")}', f'Format: {job["kind"]} {job["quality"]}',
                       f'Status: {job["status"]}', f'Last stage: {STAGES.get(job.get("stage"), "Not recorded (older job or waiting)")}',
                       f'Stage began (UTC): {datetime.fromtimestamp(job["stage_at"], timezone.utc).isoformat(timespec="seconds") if job.get("stage_at") else "not recorded"}',
@@ -150,6 +151,8 @@ def report(store, job=None, workers=None):
         lines.extend(['', 'LAST BROWSER SETUP CHECK', read_log(check)])
     else:
         lines.extend(['', 'Browser setup has not been tested. Use Check browser setup in Diagnostics.'])
+    if (store.root/'series-discovery.log').exists():
+        lines.extend(['', 'LAST SERIES LINK SEARCH', read_log(store.root/'series-discovery.log')])
     return redact('\n'.join(lines)) + '\n'
 
 
