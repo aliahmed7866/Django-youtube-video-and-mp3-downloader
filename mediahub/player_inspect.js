@@ -22,9 +22,18 @@ const label = el => (el.getAttribute('aria-label') || el.getAttribute('title') |
 const button = controls.find(el => /^(?:play|play video|play movie|play episode|start playback|watch video|resume)$/i.test(label(el))) ||
   controls.find(el => el.matches('.vjs-big-play-button,.jw-display-icon-container,.plyr__control--overlaid'));
 const skip = query('button,[role=button]').filter(el => visible(el) && !el.disabled && !el.closest('form')).find(el => /^(?:skip ad|skip ads|skip advertisement)$/i.test(label(el)));
-const servers = controls.filter(el => !el.matches('[aria-pressed=true],[aria-selected=true],.active,.selected') &&
-  (el.hasAttribute('data-server') || /^server\s+\d+$/i.test(label(el)))).slice(0,5)
-  .map(el => ({element: el, label: label(el).slice(0,80)}));
+// Some public players use clickable divs or anchors with a named server,
+// and mark the child button active rather than the containing server item.
+const serverControls = [...new Set([
+  ...controls.filter(el => el.hasAttribute('data-server') || /^server\s+\d+$/i.test(label(el))),
+  ...query('[data-server-name],.player-servers .server-item,#servers-content .server-item')
+])];
+const activeServer = el => el.matches('[aria-pressed=true],[aria-selected=true],.active,.selected') ||
+  el.querySelector('[aria-pressed=true],[aria-selected=true],.btn.active,button.active,a.active');
+const serverType = serverControls.find(activeServer)?.getAttribute('data-type');
+const servers = serverControls.filter(el => visible(el) && !el.disabled && !el.closest('form') && !adContainer(el) &&
+  !activeServer(el) && (!serverType || !el.hasAttribute('data-type') || el.getAttribute('data-type') === serverType)).slice(0,5)
+  .map(el => ({element: el, label: (el.getAttribute('data-server-name') || label(el)).slice(0,80)}));
 const video = videos[0], src = video?.currentSrc || video?.src || '';
 const advertising = Boolean(query('.vjs-ad-playing,.jw-flag-ads,[data-ad-playing="true"]').some(visible) || skip);
 const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &&
@@ -32,6 +41,8 @@ const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &
     [el.id,el.name,el.title].join(' '))).sort((a,b)=>area(b)-area(a));
 return {
   blocked: window.__mediaHubBlocked || 0,
+  ready: document.readyState,
+  browserError: location.protocol === 'chrome-error:',
   challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
   locked, encrypted: Boolean(window.__mediaHubEncrypted || video?.mediaKeys),
   advertising, skip: skip || null, loaded: video?.readyState >= 1,
