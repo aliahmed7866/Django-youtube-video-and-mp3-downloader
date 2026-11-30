@@ -129,7 +129,7 @@ dl.main(*sys.argv[1:])
     if page in ('no-video.html', 'sign-in', 'subscription'):
         with pytest.raises(RuntimeError) as error:
             Worker(store).download(job)
-        hint = 'player' if page == 'no-video.html' else 'permission'
+        hint = 'No video or recognised Play control' if page == 'no-video.html' else 'permission'
         assert hint in friendly_error(str(error.value))
         return
     Worker(store).download(job)
