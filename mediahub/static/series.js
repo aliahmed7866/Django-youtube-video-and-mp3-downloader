@@ -41,7 +41,7 @@ function showEpisodePreview(data) {
   });
   $('#series-preview').hidden=false;episodeCount();
 }
-async function getPreview(discover, fromAnime = false) {
+async function getPreview(discover, fromAnime = discover && animeBatch) {
   setBatchContext(fromAnime);
   const sequence=++previewSequence;
   $('#preview-series').disabled=$('#discover-series').disabled=true;

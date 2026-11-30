@@ -26,6 +26,11 @@ def test_mobile_search_review_quality_and_library_handoff(anime_ui):
     assert driver.script('return !document.querySelector("#back-to-search").hidden && location.hash==="#download"')
     assert driver.script('return document.querySelector("#series-browser").checked')
     assert driver.script('return document.querySelector("#series-language").value') == 'dub'
+    # Finding episodes again on the same source must retain its language choice.
+    driver.script('document.querySelector("#series-link-options").open=true;document.querySelector("#discover-series").click()')
+    wait(driver, '!document.querySelector("#series-preview").hidden')
+    assert driver.script('return document.querySelector("#series-language").value') == 'dub'
+    assert driver.script('return !document.querySelector("#back-to-search").hidden')
     driver.script('document.querySelector("#series-quality").value="1080";document.querySelector("#series-quality").dispatchEvent(new Event("change"))')
     assert driver.script('return document.querySelector("#quality").value') == '1080'
     driver.script('document.querySelector("#back-to-search").click()')
