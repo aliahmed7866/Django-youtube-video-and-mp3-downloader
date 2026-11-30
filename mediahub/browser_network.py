@@ -36,6 +36,7 @@ class BrowserProxy(socketserver.ThreadingTCPServer):
     remaining = 64 * 1024**2
 
     def __init__(self, page_port, max_connections=64, slot_timeout=8, idle_timeout=15):
+        self.budget = self.remaining
         self.ports = {80, 443, page_port}
         super().__init__(('127.0.0.1', 0), Tunnel)
         self.lock = threading.Lock()
@@ -77,6 +78,11 @@ class BrowserProxy(socketserver.ThreadingTCPServer):
             if self.remaining < 0:
                 self.closed.set()
                 raise OSError('Browser traffic budget reached')
+
+    def allow_media_transfer(self, size):
+        with self.lock:
+            self.budget += size
+            self.remaining += size
 
 
 class Tunnel(socketserver.StreamRequestHandler):
@@ -180,14 +186,20 @@ class Tunnel(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def public_proxy(page_port=None):
+def public_proxy_server(page_port=None):
     with BrowserProxy(page_port) as server:
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True)
         thread.start()
         try:
-            yield server.server_address[1]
+            yield server
         finally:
             server.closed.set()
             server.shutdown()
             thread.join()
-            emit('network', f'Browser network summary: {server.connections} connections; peak active={server.peak}; idle connections closed={server.idle_closed}; {max(0, 64 * 1024**2 - server.remaining)} bytes; {sum(server.failures.values())} connection errors; budget exhausted={server.remaining < 0}.')
+            emit('network', f'Browser network summary: {server.connections} connections; peak active={server.peak}; idle connections closed={server.idle_closed}; {max(0, server.budget - server.remaining)} bytes; {sum(server.failures.values())} connection errors; budget exhausted={server.remaining < 0}.')
+
+
+@contextmanager
+def public_proxy(page_port=None):
+    with public_proxy_server(page_port) as server:
+        yield server.server_address[1]

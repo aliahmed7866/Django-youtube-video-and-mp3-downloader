@@ -68,7 +68,8 @@ def fetch(url, kind, quality, scratch, *args):
     path = scratch / 'source-0'
     path.write_bytes(b'fresh media')
     return 'Fresh', [path]
-def browse(url, scratch):
+def browse(url, scratch, kind, quality):
+    assert (kind, quality) == ('video', '720')
     browser_calls.append(url)
     return {'source':'https://media.example.org/fresh', 'referer':url, 'title':'Fresh'}
 def save(paths, kind, quality, output):
