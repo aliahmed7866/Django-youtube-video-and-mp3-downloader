@@ -21,6 +21,28 @@ Domain names and Reddit recommendations are not compatibility tests.
 
 ## Player handling
 
+The `f1ab60e` report reaches a 1,475-second player and selects an HLS manifest,
+then receives HTTP 403 when a separate Python downloader requests that manifest.
+Copying a user agent and cookies does not reproduce a browser's full request
+context. Browser-discovered HLS/DASH now downloads its playlist, selected
+rendition, audio/video tracks and segments before the temporary browser closes.
+The downloader keeps its existing format selection and fragment handling; its
+HTTP transport uses ordinary Fetch in the original player frame. The browser
+supplies its own Origin, Referer, user agent and same-origin cookies.
+
+Bodies are streamed back in 128 KB chunks. Media transfer has a 2 GB byte limit,
+a 1,800-second deadline and progress heartbeats; discovery retains its 64 MB
+network budget until a manifest has been selected. The overall browser subprocess
+limit is 2,210 seconds including discovery and cleanup. Authentication/payment
+refusals, unreadable CORS responses and DRM remain failures; no impersonation
+dependency, CAPTCHA handling or browser-security override is added.
+
+Fixtures verify a server that rejects the separate downloader but accepts the
+original browser's requests, 360/720 selection, cross-origin HLS, separate DASH
+tracks, and clean failures for denied/private/unreadable responses. This is a
+reproduction of the handoff failure, not a live verification of the redacted
+episode URL or a guarantee about every Cloudflare configuration.
+
 The report on revision `d9855fb` confirms Blogger's poster and alternative
 servers are recognised, but an overlay on the **parent page** intercepts clicks
 inside the iframe. Cleanup now projects the selected control's click point

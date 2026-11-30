@@ -93,7 +93,7 @@ def check_connect(address):
         raise PermissionError('Only public Internet destinations can be downloaded.')
 
 
-def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None):
+def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=PublicYoutubeDL):
     last_percent = None
     heartbeat = 0
 
@@ -134,7 +134,7 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
         opts['http_headers'] = {'Referer': public_page(referer)}
     if user_agent:
         opts.setdefault('http_headers', {})['User-Agent'] = user_agent
-    with PublicYoutubeDL(opts) as ydl:
+    with ydl_type(opts) as ydl:
         emit('extract', f'Reading {url}; request timeout=20s; retries=3.')
         ydl.add_info_extractor(PageExtractor())
         info = ydl.extract_info(url, download=False)
@@ -208,13 +208,13 @@ def save_media(paths, kind, quality, output):
     subprocess.run([*args, str(output)], check=True)
 
 
-def browser_result(url, scratch):
+def browser_result(url, scratch, kind='video', quality='720'):
     print('BROWSING:', flush=True)
-    emit('browser_start', 'Starting isolated browser discovery; total browser limit=410s including recording.')
-    with subprocess.Popen([sys.executable, '-m', 'mediahub.browser_probe', url, str(scratch)],
+    emit('browser_start', 'Starting isolated browser discovery; discovery/recording limit=410s; browser media transfer limit=1800s.')
+    with subprocess.Popen([sys.executable, '-m', 'mediahub.browser_probe', url, str(scratch), kind, quality],
                           stdout=subprocess.PIPE, text=True) as process:
         try:
-            output, _ = process.communicate(timeout=410)
+            output, _ = process.communicate(timeout=2210)
         except subprocess.TimeoutExpired:
             process.terminate()
             try:
@@ -222,7 +222,7 @@ def browser_result(url, scratch):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-            emit('browser_start', 'Browser subprocess exceeded its 410s limit and was stopped.')
+            emit('browser_start', 'Browser subprocess exceeded its 2210s total limit and was stopped.')
             raise
         result = json.loads(output) if output.strip() else {}
         if process.returncode or not result:
@@ -268,9 +268,14 @@ def main(kind, quality, directory, url, mode='extract'):
                 mode = 'browser'
         if mode == 'browser':
             fetching = False
-            result = browser_result(public_page(url), scratch)
+            result = browser_result(public_page(url), scratch, kind, quality)
             fetching = True
-            if result['source'] == 'blob':
+            if result['source'] == 'files':
+                title = result['title'] or 'Video'
+                paths = [(scratch / name).resolve() for name in result['paths']]
+                if not paths or any(not p.is_relative_to(scratch.resolve()) or not p.is_file() for p in paths):
+                    raise ValueError('Browser download returned an invalid media file.')
+            elif result['source'] == 'blob':
                 title, paths = result['title'] or 'Video', [scratch / 'browser-media']
             else:
                 candidate = public_page(result['source'])

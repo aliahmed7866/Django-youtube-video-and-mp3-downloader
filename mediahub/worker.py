@@ -104,6 +104,8 @@ def friendly_error(message):
         return 'The media server refused the download (HTTP 403). Open Diagnostics to see the browser attempt and the last failed request.'
     if re.search(r'\bhttp(?: error)? 403\b', lower):
         return 'The server refused this request (HTTP 403). This alone does not establish a login or payment requirement. Open Diagnostics for details.'
+    if 'browser media transfer failed' in lower and 'cors' in lower:
+        return 'The player was found, but the browser could not read its download response. Try another server; Diagnostics has the network and browser access details.'
     if 'no audio track' in lower:
         return 'This clip has no audio track. Choose Video to save it.'
     if '2 gb' in lower:

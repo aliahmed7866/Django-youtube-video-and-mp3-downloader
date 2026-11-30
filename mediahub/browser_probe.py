@@ -9,13 +9,13 @@ import signal
 import subprocess
 import sys
 import time
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, suppress, redirect_stdout
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import requests
 
-from .browser_network import public_proxy
+from .browser_network import public_proxy, public_proxy_server
 from .links import public_page
 from .diagnostics import STAGES, binary_version, emit, read_log
 
@@ -45,8 +45,8 @@ class Driver:
         self.network_failures = set()
         self.request_details = {}
 
-    def call(self, path, data=None, method='POST'):
-        timeout = 30 if self.url.endswith('/session') and path == '' else 10
+    def call(self, path, data=None, method='POST', timeout=None):
+        timeout = timeout or (30 if self.url.endswith('/session') and path == '' else 10)
         try:
             reply = self.http.request(method, self.url + path, json=data, timeout=timeout)
         except requests.Timeout as exc:
@@ -499,7 +499,7 @@ def discover(driver, url, scratch):
                     if choice in frame_candidates:
                         emit('download', 'Manifest found in the player frame resource history.')
                     emit('download', f'Player source selected: {choice}')
-                    return {'title': title, 'source': choice, 'referer': referer}
+                    return {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0}
             elif state['duration']:
                 playable_since = playable_since or time.monotonic()
                 if time.monotonic() - playable_since >= 2:
@@ -555,13 +555,20 @@ def save_browser_session(driver, result, scratch):
     Path(jar.filename).chmod(0o600)
 
 
-def probe(url, scratch):
+def probe(url, scratch, kind=None, quality=None):
     binary, executable = browser_tools()
     if not binary or not executable:
         raise ValueError(NEED_BROWSER)
     emit('browser_start', f'Browser: {binary}; {binary_version(binary)}. Driver: {executable}; {binary_version(executable)}.')
-    with public_proxy(urlsplit(url).port) as port, browser_session(binary, executable, port, scratch) as driver:
+    with public_proxy_server(urlsplit(url).port) as proxy, browser_session(binary, executable, proxy.server_address[1], scratch) as driver:
         result = discover(driver, url, scratch)
+        if kind and result.get('manifest'):
+            from .browser_transfer import download_manifest
+            from .public_download import MAX_BYTES
+            proxy.allow_media_transfer(MAX_BYTES)
+            with redirect_stdout(sys.stderr):
+                paths = download_manifest(driver, result['source'], kind, quality, scratch)
+            return {'title': result['title'], 'source': 'files', 'paths': [str(p.relative_to(scratch)) for p in paths]}
         save_browser_session(driver, result, scratch)
         return result
 
@@ -583,7 +590,7 @@ if __name__ == '__main__':
         raise SystemExit(1)
     signal.signal(signal.SIGTERM, stop)
     try:
-        result = check(Path(sys.argv[2])) if sys.argv[1] == '--check' else probe(sys.argv[1], Path(sys.argv[2]))
+        result = check(Path(sys.argv[2])) if sys.argv[1] == '--check' else probe(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:5])
         print(json.dumps(result), flush=True)
     except (OSError, RuntimeError, requests.RequestException, ValueError) as error:
         if isinstance(error, ValueError):

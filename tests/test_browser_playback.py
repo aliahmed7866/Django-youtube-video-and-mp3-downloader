@@ -96,6 +96,9 @@ def player_site(tmp_path_factory):
                     '-c:v', 'libvpx', '-c:a', 'copy', str(advert)], check=True)
     subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-c:v', 'libx264', '-c:a', 'aac',
                     '-f', 'hls', '-hls_playlist_type', 'vod', str(root / 'stream.m3u8')], check=True)
+    (root / 'dash').mkdir()
+    subprocess.run(['ffmpeg', '-v', 'error', '-i', str(video), '-c:v', 'libx264', '-c:a', 'aac',
+                    '-f', 'dash', str(root / 'dash' / 'manifest.mpd')], check=True)
     scripts = {
         'lazy': "v.src='/stream'; v.play()",
         'blob': "v.src=URL.createObjectURL(await (await fetch('/bytes')).blob()); v.play()",
@@ -126,12 +129,50 @@ def player_site(tmp_path_factory):
         'challenge': "v.src='/stream'",
     }
     scripts['long-stream'] = scripts['frame-manifest'].replace("await (await fetch('/playlist.m3u8')).text();", '')
+    scripts['dash-manifest'] = scripts['frame-manifest'].replace("'/playlist.m3u8'", "'/dash/manifest.mpd'")
+    for case in ('normal', 'quality', 'cross', 'denied', 'cors', 'private'):
+        scripts['session-' + case] = "document.cookie='visitor=browser-transfer;path=/;secure';" + scripts['frame-manifest'].replace(
+            "'/playlist.m3u8'", f"'/session-media/{case}/master.m3u8'")
     hits = []
     browser_agents = set()
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             path = urlsplit(self.path).path
             hits.append(path)
+            if path.startswith('/session-media/'):
+                _, _, case, name = path.split('/')
+                # Native Python handoff fails despite copied UA/cookies. The
+                # original browser's ordinary fetch requests remain accepted.
+                same_origin = self.headers.get('Host', '').startswith('media.example.org')
+                if self.headers.get('Sec-Fetch-Mode') != 'cors' or (same_origin and 'visitor=browser-transfer' not in self.headers.get('Cookie', '')):
+                    self.send_error(403)
+                    return
+                if name == 'master.m3u8':
+                    base = 'https://www.blogger.com' if case in ('cross', 'cors') else ''
+                    low = f'{base}/session-media/{case}/360.m3u8'
+                    high = f'{base}/session-media/{case}/720.m3u8'
+                    if case == 'private':
+                        low = high = 'http://127.0.0.1/private-playlist.m3u8'
+                    body = (f'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100000,RESOLUTION=640x360\n{low}\n'
+                            f'#EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=1280x720\n{high}\n').encode()
+                    mime = 'application/vnd.apple.mpegurl'
+                elif case == 'denied':
+                    self.send_error(403)
+                    return
+                elif name.endswith('.m3u8'):
+                    body = (root / 'stream.m3u8').read_bytes().replace(b'stream0.ts', name.replace('.m3u8', '.ts').encode())
+                    mime = 'application/vnd.apple.mpegurl'
+                else:
+                    body = (root / 'stream0.ts').read_bytes()
+                    mime = 'video/mp2t'
+                self.send_response(200)
+                self.send_header('Content-Type', mime)
+                self.send_header('Content-Length', str(len(body)))
+                if case == 'cross':
+                    self.send_header('Access-Control-Allow-Origin', 'https://media.example.org')
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == '/video.g' and 'denied=1' in self.path:
                 self.send_error(403)
                 return
@@ -154,7 +195,10 @@ def player_site(tmp_path_factory):
             if path == '/recovered-stream' and ('visitor=public-demo' not in self.headers.get('Cookie', '') or '/transfer-403' not in self.headers.get('Referer', '') or self.headers.get('User-Agent') not in browser_agents):
                 self.send_error(403)
                 return
-            if path in ('/source-list', '/playlist.m3u8'):
+            if path.startswith('/dash/') and Path(path).name in {p.name for p in (root / 'dash').iterdir()}:
+                body = (root / 'dash' / Path(path).name).read_bytes()
+                mime = 'application/dash+xml' if path.endswith('.mpd') else 'video/iso.segment'
+            elif path in ('/source-list', '/playlist.m3u8'):
                 body = (root / 'stream.m3u8').read_bytes()
                 mime = 'application/vnd.apple.mpegurl'
             elif path == '/stream0.ts':
@@ -371,19 +415,31 @@ if os.environ.get('MEDIAHUB_FIXTURE_DROP_MEDIA_LOGS'):
                                   'popups','redirect','repeated','overlay','adframe','cookie','pre_roll','skip_ad','nested','initial-redirect','shadow','servers','challenge','named-servers',
                                   'overlay-frame','overlay-reinserted','overlay-dialog','overlay-logo','challenge-frame',
                                   'blogger-frame','blogger-browser','theme-servers','select-servers',
-                                  'ancestor-frame','ancestor-nested','ancestor-dialog','ancestor-partial-dialog','frame-manifest-parent','long-stream'])
+                                  'ancestor-frame','ancestor-nested','ancestor-dialog','ancestor-partial-dialog','frame-manifest-parent','long-stream',
+                                  'session-normal','session-quality','session-cross','session-denied','session-cors','session-private','dash-manifest'])
 def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
     env, hits = player_site
     hits.clear()
     if mode == 'frame-manifest-parent':
         env = {**env, 'MEDIAHUB_FIXTURE_DROP_MEDIA_LOGS': '1'}
-    result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', '360',
+    quality = '720' if mode == 'session-quality' else '360'
+    result = subprocess.run([sys.executable, '-c', 'from mediahub.public_download import cli; cli()', 'video', quality,
                              str(tmp_path), f'https://media.example.org/{mode}', 'browser' if mode == 'blogger-browser' else 'extract'],
                             env=env, capture_output=True, text=True, timeout=80)
     if mode == 'gated':
         assert result.returncode and 'BROWSING:' not in result.stdout
         return
     assert 'BROWSING:' in result.stdout, (result.stderr,hits)
+    if mode in ('session-denied', 'session-cors', 'session-private'):
+        assert result.returncode and 'Browser media transfer failed' in result.stderr, result.stderr
+        assert not any(path.endswith('.ts') for path in hits)
+        assert '/private-playlist.m3u8' not in hits and not list(tmp_path.glob('*.mp4'))
+        if mode == 'session-denied':
+            assert '403' in result.stderr
+        if mode == 'session-cors':
+            assert 'CORS' in result.stderr
+            assert 'browser could not read' in friendly_error(result.stderr)
+        return
     if mode == 'long-stream':
         assert result.returncode and 'browser-only stream loaded' in result.stderr
         assert '5-minute clips / 32 MB' in friendly_error(result.stderr)
@@ -412,7 +468,18 @@ def test_browser_fallback_end_to_end(mode, player_site, tmp_path):
                                        '-ar', '8000', '-f', 's16le', '-'])
         samples = array.array('h', pcm)
         assert len(samples) >= 7000 and max(samples) > 500
-    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream', 'frame-manifest-parent':'/stream0.ts'}
+    expected = {'blob': '/bytes', 'record': '/bytes', 'manifest': '/stream0.ts', 'cookie':'/session-stream', 'frame-manifest-parent':'/stream0.ts', 'dash-manifest':'/dash/manifest.mpd'}
+    if mode == 'dash-manifest':
+        assert any(path.endswith('.m4s') for path in hits)
+        assert 'Browser media transfer completed' in result.stderr
+    if mode.startswith('session-'):
+        case = mode.removeprefix('session-')
+        expected[mode] = f'/session-media/{case}/{quality}.ts'
+        assert f'/session-media/{case}/{quality}.m3u8' in hits
+        other = '360' if quality == '720' else '720'
+        assert f'/session-media/{case}/{other}.ts' not in hits
+        assert 'Browser media transfer completed' in result.stderr
+        assert 'HTTP Error 403' not in result.stderr and 'HTTP 403' not in result.stderr
     assert expected.get(mode, '/stream') in hits
     if mode in ('popups','redirect','repeated','overlay','overlay-frame','overlay-reinserted','overlay-logo'):
         assert '/ad-landing' not in hits
