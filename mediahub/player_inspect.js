@@ -67,6 +67,63 @@ const manifests = performance.getEntriesByType('resource').filter(entry => {
 }).slice(-32).map(entry => ({url:entry.name, age:Math.max(0,performance.now()-entry.startTime)/1000,
   status:entry.responseStatus || 0}));
 const advertising = Boolean(query('.vjs-ad-playing,.jw-flag-ads,[data-ad-playing="true"]').some(visible) || skip);
+// Read published caption URLs only from the selected player. Never scan every
+// script/global for URLs: those can belong to ads, previews or other episodes.
+const subtitles = [], subtitleURLs = new Set();
+const addSubtitle = (track, source, timing = {}) => {
+  if (!track || subtitles.length >= 24) return;
+  const metadata = track.track || track;
+  const kind = String(metadata.kind || 'subtitles').toLowerCase();
+  if (!['subtitles', 'captions'].includes(kind)) return;
+  const raw = track.src || track.file || track.url;
+  if (typeof raw !== 'string' || !raw || raw.length > 8000) return;
+  try {
+    const url = new URL(raw, document.baseURI);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || subtitleURLs.has(url.href)) return;
+    subtitleURLs.add(url.href);
+    subtitles.push({url:url.href, language:String(track.srclang || metadata.language || '').slice(0,80),
+      label:String(track.label || metadata.label || '').slice(0,120), default:Boolean(track.default || metadata.default),
+      ext:typeof track.ext === 'string' ? track.ext.slice(0,16) : '', source, ...timing});
+  } catch {}
+};
+if (video && !advertising && !locked && !video.mediaKeys && !window.__mediaHubEncrypted) {
+  [...video.querySelectorAll('track')].slice(0,24).forEach(track => addSubtitle(track, 'track'));
+  [...(video.textTracks || [])].slice(0,24).forEach(track => addSubtitle(track, 'text-track'));
+  try {
+    const container = video.closest('.jwplayer');
+    const player = container && typeof window.jwplayer === 'function' && window.jwplayer(container.id || container);
+    if (player?.getContainer?.()?.contains(video)) {
+      const item = player.getPlaylist?.()?.[player.getPlaylistIndex?.() || 0];
+      (Array.isArray(item?.tracks) ? item.tracks : []).slice(0,24).forEach(track => addSubtitle(track, 'jwplayer'));
+    }
+  } catch {}
+  try {
+    const container = video.closest('.video-js');
+    const player = container && window.videojs?.getPlayer?.(container.id);
+    if (player?.el?.()?.contains(video)) {
+      const tracks = player.remoteTextTrackEls?.() || player.remoteTextTracks?.() || [];
+      Array.from(tracks).slice(0,24).forEach(track => addSubtitle(track, 'videojs'));
+    }
+  } catch {}
+  // ASS renderers such as JASSUB can fetch tracks without HTML <track> nodes.
+  // Restrict this fallback to recent text-subtitle resources in a frame with
+  // one visible video; source changes discard history from the previous item.
+  const prior = window.__mediaHubSubtitleScope;
+  const changed = prior && (prior.video !== video || (prior.src && prior.src !== src));
+  const since = changed ? performance.now() : prior?.since || Math.max(0,performance.now()-30000);
+  window.__mediaHubSubtitleScope = {video, src, since};
+  if (videos.length === 1 && video.readyState >= 1) {
+    performance.getEntriesByType('resource').filter(entry => {
+      if (!['fetch','xmlhttprequest','track','other'].includes(entry.initiatorType) || entry.startTime < since ||
+          performance.now()-entry.startTime > 30000 || entry.name.length > 8000) return false;
+      try { return /\.(?:vtt|srt|ass|ssa)$/i.test(new URL(entry.name).pathname); } catch { return false; }
+    }).slice(-24).forEach(entry => addSubtitle({url:entry.name}, 'resource', {
+      age:Math.max(0,performance.now()-entry.startTime)/1000, status:entry.responseStatus || 0}));
+  }
+} else if (advertising) {
+  // Keep an ad's resource history from being reused when content resumes.
+  window.__mediaHubSubtitleScope = {video, src, since:performance.now()};
+}
 const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &&
   !/(?:^|[\W_])(?:advert|advertisement|banner|sponsor)(?:[\W_]|$)/i.test(
     [el.id,el.name,el.title].join(' '))).sort((a,b)=>area(b)-area(a));
@@ -80,7 +137,7 @@ return {
   sourceKind: src.startsWith('blob:') ? 'blob' : src.startsWith('data:') ? 'data' : /^https?:/.test(src) ? 'http' : video?.srcObject ? 'stream' : 'none',
   readyState: video?.readyState || 0,
   mediaDuration: Number.isFinite(video?.duration) ? Math.round(video.duration) : null,
-  manifests,
+  manifests, subtitles,
   controlCount: controls.length,
   challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
   locked, encrypted: Boolean(window.__mediaHubEncrypted || video?.mediaKeys),

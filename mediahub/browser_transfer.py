@@ -208,11 +208,8 @@ class BrowserTransport:
         self.manifest_cache.clear()
 
 
-def download_manifest(driver, source, kind, quality, scratch, transport=None):
-    """Finish before Chromium closes; yt-dlp retains format and fragment logic."""
-    owned = transport is None
-    transport = transport or BrowserTransport(driver)
-
+def player_youtube_dl(transport):
+    """A downloader whose requests all use the selected live player frame."""
     class PlayerRH(RequestHandler):
         _SUPPORTED_URL_SCHEMES = ('http', 'https')
 
@@ -228,6 +225,52 @@ def download_manifest(driver, source, kind, quality, scratch, transport=None):
         def build_request_director(self, handlers, preferences=None):
             return YoutubeDL.build_request_director(self, [PlayerRH], preferences=[])
 
+    return PlayerYoutubeDL
+
+
+def download_player_subtitles(driver, candidates, scratch, transport=None, subtitle_report=None):
+    """Collect sidecars for direct/blob media before its browser session closes."""
+    from .subtitles import download_subtitles
+    if not candidates:
+        return []
+    owned = transport is None
+    report = subtitle_report if subtitle_report is not None else {}
+    directory = deadline = None
+    tracks = []
+    plugin_dirs.value = []
+    try:
+        transport = transport or BrowserTransport(driver)
+        deadline = transport.deadline
+        transport.deadline = min(deadline, time.monotonic() + 45)
+        directory = Path(tempfile.mkdtemp(prefix='browser-subtitles-', dir=scratch))
+        driver.script("document.querySelectorAll('video').forEach(video=>video.pause())")
+        with player_youtube_dl(transport)({'quiet': True, 'no_warnings': True, 'socket_timeout': 15,
+                                          'proxy': '', 'cachedir': False}) as ydl:
+            tracks = download_subtitles(ydl, {}, directory, extra_candidates=candidates, subtitle_report=report)
+    except Exception as exc:
+        # Caption failures must never discard an otherwise usable episode.
+        # Do not include exception text: it can contain signed track URLs.
+        report['seen'] = max(report.get('seen', 0), len(candidates))
+        report['failed'] = max(report.get('failed', 0), 1)
+        emit('subtitles', f'Browser subtitles unavailable ({type(exc).__name__}); continuing without additional captions.')
+    finally:
+        if directory and not tracks:
+            shutil.rmtree(directory, ignore_errors=True)
+        if transport is not None:
+            if deadline is not None:
+                transport.deadline = deadline
+            if owned:
+                transport.close()
+            else:
+                transport.close_responses()
+    return tracks
+
+
+def download_manifest(driver, source, kind, quality, scratch, transport=None,
+                      subtitle_tracks=None, subtitle_candidates=None, subtitle_report=None):
+    """Finish before Chromium closes; yt-dlp retains format and fragment logic."""
+    owned = transport is None
+    transport = transport or BrowserTransport(driver)
     directory = None
     completed = False
     plugin_dirs.value = []
@@ -236,7 +279,14 @@ def download_manifest(driver, source, kind, quality, scratch, transport=None):
         driver.script("document.querySelectorAll('video').forEach(video=>video.pause())")
         transport.validate_manifest(source)
         directory = Path(tempfile.mkdtemp(prefix='browser-download-', dir=scratch))
-        _, paths = fetch(source, kind, quality, directory, ydl_type=PlayerYoutubeDL)
+        options = {'ydl_type': player_youtube_dl(transport)}
+        if subtitle_tracks is not None:
+            options['subtitle_tracks'] = subtitle_tracks
+        if subtitle_candidates is not None:
+            options['subtitle_candidates'] = subtitle_candidates
+        if subtitle_report is not None:
+            options['subtitle_report'] = subtitle_report
+        _, paths = fetch(source, kind, quality, directory, **options)
         emit('download', f'Browser media transfer completed; requests={transport.requests}; bytes={transport.received}.')
         completed = True
         return paths

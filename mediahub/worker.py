@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from .links import social_host
 from .diagnostics import STAGES, append_event
+from .subtitle_status import subtitle_metadata
 
 
 def command(job, directory, fallback=None):
@@ -47,6 +48,9 @@ def command(job, directory, fallback=None):
         else:
             formats = f'bv*[height<={height}][ext=mp4]+ba[ext=m4a]/b[height<={height}][ext=mp4]'
         args += ['-f', formats, '--merge-output-format', 'mp4']
+        # Complete subtitles after the media pass without turning an optional
+        # caption failure into a failed video download.
+        args[2:3] = ['mediahub.social_download', job['quality']]
     return args + ['--', job['url']]
 
 
@@ -305,9 +309,12 @@ class Worker:
                         path = (directory / filename).resolve()
                         if not path.is_relative_to(directory.resolve()) or not path.is_file():
                             raise RuntimeError('Output file is missing or outside its download folder.')
+                        subtitles = subtitle_metadata(result)
                         with self.store.connect() as db:
-                            db.execute("UPDATE jobs SET status='complete',progress=100,title=?,filename=? WHERE id=? AND status NOT IN ('cancelled','cancelling')",
-                                       (result.get('title', path.stem), str(path.relative_to(self.store.root.resolve())), job['id']))
+                            db.execute("UPDATE jobs SET status='complete',progress=100,title=?,filename=?,subtitle_status=?,subtitle_languages=?,subtitle_count=? WHERE id=? AND status NOT IN ('cancelled','cancelling')",
+                                       (result.get('title', path.stem), str(path.relative_to(self.store.root.resolve())),
+                                        subtitles['subtitle_status'], json.dumps(subtitles['subtitle_languages']),
+                                        subtitles['subtitle_count'], job['id']))
                         if self.store.get(job['id'])['status'] == 'cancelling':
                             self.store.update(job['id'], status='cancelled')
                         return

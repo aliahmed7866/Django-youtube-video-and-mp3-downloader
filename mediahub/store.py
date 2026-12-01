@@ -4,6 +4,7 @@ import uuid
 import json
 from contextlib import contextmanager
 from .series_store import SeriesStore, init_series
+from .subtitle_status import job_record
 
 
 class Store(SeriesStore):
@@ -26,6 +27,11 @@ class Store(SeriesStore):
             for name, definition in (('stage', "TEXT NOT NULL DEFAULT ''"), ('stage_at', 'REAL NOT NULL DEFAULT 0')):
                 if name not in columns:
                     db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+            for name, definition in (('subtitle_status', "TEXT NOT NULL DEFAULT 'unknown'"),
+                                     ('subtitle_languages', "TEXT NOT NULL DEFAULT '[]'"),
+                                     ('subtitle_count', 'INTEGER NOT NULL DEFAULT 0')):
+                if name not in columns:
+                    db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
             init_series(db, columns)
 
     @contextmanager
@@ -40,7 +46,7 @@ class Store(SeriesStore):
 
     def list(self, limit=200):
         with self.connect() as db:
-            return [dict(x) for x in db.execute("SELECT * FROM jobs ORDER BY status IN ('queued','downloading','processing','cancelling') DESC, created DESC LIMIT ?", (limit,))]
+            return [job_record(x) for x in db.execute("SELECT * FROM jobs ORDER BY status IN ('queued','downloading','processing','cancelling') DESC, created DESC LIMIT ?", (limit,))]
 
     def summary(self):
         with self.connect() as db:
@@ -55,7 +61,7 @@ class Store(SeriesStore):
     def get(self, ident):
         with self.connect() as db:
             row = db.execute('SELECT * FROM jobs WHERE id=?', (ident,)).fetchone()
-            return dict(row) if row else None
+            return job_record(row) if row else None
 
     def add(self, url, kind, quality, mode='auto', backups=None):
         if mode not in ('auto', 'browser'):
@@ -72,7 +78,10 @@ class Store(SeriesStore):
         return self.get(ident)
 
     def update(self, ident, **fields):
-        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error', 'stage', 'stage_at', 'active_url'}
+        assert fields.keys() <= {'status', 'progress', 'title', 'filename', 'error', 'stage', 'stage_at', 'active_url',
+                                 'subtitle_status', 'subtitle_languages', 'subtitle_count'}
+        if isinstance(fields.get('subtitle_languages'), list):
+            fields['subtitle_languages'] = json.dumps(fields['subtitle_languages'])
         with self.connect() as db:
             db.execute('UPDATE jobs SET ' + ','.join(k+'=?' for k in fields) + ' WHERE id=?', (*fields.values(), ident))
 
@@ -85,7 +94,7 @@ class Store(SeriesStore):
             row = db.execute("SELECT * FROM jobs WHERE status='queued' AND batch_id NOT IN (SELECT id FROM batches WHERE paused=1) ORDER BY created, position LIMIT 1").fetchone()
             if row:
                 db.execute("UPDATE jobs SET status='downloading' WHERE id=?", (row['id'],))
-                return dict(row)
+                return job_record(row)
 
     def recover(self):
         with self.connect() as db:

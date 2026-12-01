@@ -47,7 +47,21 @@ For playback after stopping the service, use **Save file** and open that saved f
 
 This handoff plays finished downloads, including the Sub/Dub version you selected. Browser-bound
 source streams continue through the existing downloader; source page links and temporary browser
-cookies are not exported to VLC. External subtitle downloads are not added.
+cookies are not exported to VLC.
+
+New MP4 downloads automatically include supported subtitle tracks when Media Hub can
+discover and save them: direct, manually supplied VTT, SRT, ASS and SSA tracks, plus embedded
+text subtitles. Up to eight tracks are kept, prioritizing English and default tracks. Segmented
+subtitle streams and sources offering only automatic captions are reported as unsupported or
+unavailable. MP4 preserves dialogue and timing, but complex ASS layouts, fonts and effects are
+not preserved. In VLC, open the subtitle menu and choose a language. The tracks stay
+inside the MP4 when you use **Save file**; they do not require a separate subtitle download.
+Library reports **Subtitles included**, **No separate subtitles found**, or a partial/unavailable
+warning. Open **Details → Diagnostics** for subtitle download failures. A missing separate track
+does not rule out subtitles already drawn into the picture; those cannot be switched as tracks.
+Older downloads show no checked subtitle result. Use **Details → Download again** if you need
+Media Hub to look for subtitle tracks; your existing file stays available. The same action is
+available when subtitle tracks could not be fully saved. MP3 downloads do not include video subtitles.
 
 Android handoff follows [Chrome's intent URI documentation](https://developer.chrome.com/docs/android/intents)
 and VLC's [published Android intent filters](https://github.com/videolan/vlc-android/blob/master/application/vlc-android/AndroidManifest.xml).
@@ -111,6 +125,8 @@ Open **Anime** for the dedicated **Anime search**. Enter a title to search every
 then filter by **Sub** or **Dub**. Results appear as each source finishes. Matching written titles
 are grouped with separate source/language choices; different seasons and alternate names are
 not guessed to be the same show. Unlabelled results stay **Language unknown**.
+Sub/Dub labels describe the source version, not a guarantee that a separate subtitle track is
+saved. Check the completed download’s subtitle status in Library before queuing a large batch.
 
 Choose **Find episodes** on a result to open episode review in Download. A known language
 choice filters the episode links to that language; unknown links are excluded from strict Sub/Dub
@@ -154,7 +170,7 @@ Use **Tools & help → Saved source links** to keep up to 30 editable site or se
 
 **Find episodes** is limited to links on the loaded page with episode labels or recognizable episode-list markup, including open shadow roots. It does not guess hidden API URLs, follow pagination, choose a season, or import buttons without links. Import further pages separately or paste their links. The search has a 75-second outer limit, and its log is included in **Check setup / get log**. This release queues existing episodes; it does not schedule checks for future releases.
 
-The covered-Play recovery now hit-tests exposed areas of the same Play control when decorative artwork covers its centre. It keeps the existing transparent-overlay and popup guards. This was tested with a nested custom player matching the reported `media-play-button` plus logo obstruction. Unknown dialogs, verification, login, payment and DRM remain stopping conditions. Full-length episodes require an accessible stream or file: the existing five-minute/32 MB recording fallback is not an entire-series recording solution. Separate subtitle tracks are not automatically downloaded or burned in; check sub/dub and subtitle availability before a large batch.
+The covered-Play recovery now hit-tests exposed areas of the same Play control when decorative artwork covers its centre. It keeps the existing transparent-overlay and popup guards. This was tested with a nested custom player matching the reported `media-play-button` plus logo obstruction. Unknown dialogs, verification, login, payment and DRM remain stopping conditions. Full-length episodes require an accessible stream or file: the existing five-minute/32 MB recording fallback is not an entire-series recording solution. Supported text subtitle tracks are saved in new MP4 downloads when discovery and transfer succeed; they are not burned into the picture. Check the saved subtitle status before a large batch.
 
 See [the anime compatibility notes](docs/ANIME_COMPATIBILITY.md) for the recent Reddit research, supported player patterns, verified tests and remaining live-site checks. Site names are not a guarantee that every episode or mirror works.
 

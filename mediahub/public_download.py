@@ -17,6 +17,9 @@ from yt_dlp.utils import DownloadError, ExtractorError, RegexNotFoundError, Unsu
 
 from .links import public_ip, public_page
 from .diagnostics import emit
+from .subtitles import (MAX_TRACKS, TEXT_CODECS, TEXT_FORMATS, add_issue, clean_label,
+                        download_subtitles, language_code, mp4_language, subtitle_result, track_priority)
+from .subtitles import normalize_subtitle_info
 
 MAX_BYTES = 2 * 1024**3
 # Local postprocessing accepts media containers, never playlist or concat instructions.
@@ -83,6 +86,10 @@ class PublicYoutubeDL(YoutubeDL):
             raise ValueError('Live video is not supported.')
         return super().process_ie_result(ie_result, download, extra_info)
 
+    def process_video_result(self, info_dict, download=True):
+        normalize_subtitle_info(info_dict)
+        return super().process_video_result(info_dict, download)
+
 
 def check_connect(address):
     try:
@@ -93,7 +100,8 @@ def check_connect(address):
         raise PermissionError('Only public Internet destinations can be downloaded.')
 
 
-def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=None):
+def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=None,
+          subtitle_tracks=None, subtitle_candidates=None, subtitle_report=None):
     last_percent = None
     heartbeat = 0
 
@@ -147,6 +155,8 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
         title = info.get('title') or 'Video'
         print('TITLE:' + json.dumps(title), flush=True)
         paths = []
+        if kind == 'video' and subtitle_tracks is not None:
+            subtitle_tracks.extend(download_subtitles(ydl, info, scratch, subtitle_candidates, subtitle_report))
         for index, fmt in enumerate(info.get('requested_formats') or [info]):
             emit('download', f'Downloading media track {index + 1}; transport={fmt.get("protocol", "unknown")}.')
             if fmt.get('protocol') not in ('http', 'https', 'm3u8', 'm3u8_native', 'http_dash_segments'):
@@ -177,7 +187,8 @@ def probe(path):
     return json.loads(result.stdout)['streams']
 
 
-def save_media(paths, kind, quality, output):
+def save_media(paths, kind, quality, output, subtitle_tracks=None, subtitle_report=None):
+    report = subtitle_report if subtitle_report is not None else {}
     streams = [(f'{index}:{s["index"]}', s) for index, path in enumerate(paths) for s in probe(path)]
     audio = next(((key, s) for key, s in streams if s.get('codec_type') == 'audio'), None)
     args = ['ffmpeg', '-nostdin', '-v', 'error', '-y']
@@ -205,7 +216,76 @@ def save_media(paths, kind, quality, output):
         if audio:
             args += ['-map', audio[0], '-c:a', 'copy' if audio[1]['codec_name'] == 'aac' else 'aac']
         args += ['-movflags', '+faststart']
-    subprocess.run([*args, str(output)], check=True)
+    selected = []
+    if kind == 'video':
+        embedded = [(key, stream) for key, stream in streams if stream.get('codec_type') == 'subtitle']
+        add_issue(report, 'seen', len(embedded))
+        for key, stream in embedded:
+            if stream.get('codec_name') in TEXT_CODECS:
+                selected.append({'map': key, 'language': language_code(stream.get('tags', {}).get('language')),
+                                 'label': clean_label(stream.get('tags', {}).get('title') or stream.get('tags', {}).get('handler_name')),
+                                 'default': bool(stream.get('disposition', {}).get('default'))})
+            else:
+                add_issue(report, 'unsupported')
+                emit('subtitles', 'An embedded subtitle track cannot be converted to MP4 text subtitles; video and audio will be preserved.')
+        for track in subtitle_tracks or []:
+            if not isinstance(track, dict) or not isinstance(track.get('path'), (str, Path)):
+                add_issue(report, 'failed')
+                emit('subtitles', 'A subtitle file record was invalid; continuing with the video.')
+                continue
+            path = Path(track['path'])
+            demuxer = TEXT_FORMATS.get(path.suffix.lower().lstrip('.'))
+            if demuxer is None or not path.is_file():
+                add_issue(report, 'failed')
+                emit('subtitles', 'A downloaded subtitle file is unavailable or unsupported; continuing with the video.')
+                continue
+            # A dedicated text demuxer cannot interpret playlist/network inputs.
+            try:
+                check = subprocess.run(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', demuxer,
+                                        '-show_streams', '-of', 'json', str(path)],
+                                       capture_output=True, text=True, timeout=15)
+                parsed = json.loads(check.stdout).get('streams', []) if check.returncode == 0 else []
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                parsed = []
+            if not any(s.get('codec_type') == 'subtitle' and s.get('codec_name') in TEXT_CODECS for s in parsed):
+                add_issue(report, 'failed')
+                emit('subtitles', 'A downloaded subtitle could not be parsed; continuing with the video.')
+                continue
+            selected.append({**track, 'demuxer': demuxer})
+        selected.sort(key=track_priority)
+        if len(selected) > MAX_TRACKS:
+            add_issue(report, 'omitted', len(selected)-MAX_TRACKS)
+            selected = selected[:MAX_TRACKS]
+            emit('subtitles', f'Keeping {MAX_TRACKS} subtitle tracks in the final MP4.')
+    if selected:
+        # Keep input options before output options. Existing audio/video mapping
+        # is retained exactly, and external subtitle files receive separate inputs.
+        input_end = 5 + sum(len(MEDIA_INPUT) + 2 for _ in paths)
+        additions, maps = [], []
+        next_input = len(paths)
+        for index, track in enumerate(selected):
+            key = track.get('map')
+            if key is None:
+                additions += ['-protocol_whitelist', 'file', '-f', track['demuxer'], '-i', str(track['path'])]
+                key = f'{next_input}:s:0'
+                next_input += 1
+            language = mp4_language(track.get('language'))
+            label = clean_label(track.get('label')) or language
+            maps += ['-map', key, f'-metadata:s:s:{index}', f'language={language}',
+                     f'-metadata:s:s:{index}', f'title={label}', f'-metadata:s:s:{index}', f'handler_name={label}',
+                     f'-disposition:s:{index}', 'default' if index == 0 else '0']
+        with_subtitles = [*args[:input_end], *additions, *args[input_end:], *maps, '-c:s', 'mov_text', str(output)]
+        attempt = subprocess.run(with_subtitles, capture_output=True, text=True)
+        if attempt.returncode:
+            add_issue(report, 'failed', len(selected))
+            emit('subtitles', 'Subtitle conversion failed; saving the video and audio without the failed subtitle tracks.')
+            Path(output).unlink(missing_ok=True)
+            subprocess.run([*args, str(output)], check=True)
+    else:
+        subprocess.run([*args, str(output)], check=True)
+    result = subtitle_result(probe(output), report)
+    emit('subtitles', f'Subtitle result: {result["subtitle_status"]}; saved tracks={result["subtitle_count"]}.')
+    return result
 
 
 def browser_result(url, scratch, kind='video', quality='720'):
@@ -232,6 +312,7 @@ def browser_result(url, scratch, kind='video', quality='720'):
 
 def main(kind, quality, directory, url, mode='extract'):
     fetching = True
+    subtitle_tracks, subtitle_report = [], {}
 
     def guard(event, args):
         if event == 'socket.connect':
@@ -249,7 +330,8 @@ def main(kind, quality, directory, url, mode='extract'):
             extracted = scratch / 'extracted'
             extracted.mkdir()
             try:
-                title, paths = fetch(url, kind, quality, extracted)
+                title, paths = fetch(url, kind, quality, extracted, None, None, None, None,
+                                     subtitle_tracks, None, subtitle_report)
             except MediaTransferError as exc:
                 if exc.status != 403:
                     raise
@@ -267,9 +349,27 @@ def main(kind, quality, directory, url, mode='extract'):
                     emit('browser_start', 'Blogger extractor could not read the current player layout. Trying the original page in an anonymous browser.')
                 mode = 'browser'
         if mode == 'browser':
+            subtitle_tracks.clear()
+            subtitle_report.clear()
             fetching = False
             result = browser_result(public_page(url), scratch, kind, quality)
             fetching = True
+            browser_subtitle_report = result.get('subtitle_report')
+            browser_subtitle_report = browser_subtitle_report if isinstance(browser_subtitle_report, dict) else {}
+            for counter in ('seen', 'failed', 'unsupported', 'omitted'):
+                value = browser_subtitle_report.get(counter, 0)
+                if isinstance(value, int) and 0 <= value <= 10000:
+                    subtitle_report[counter] = value
+            browser_subtitles = result.get('subtitles')
+            for track in (browser_subtitles if isinstance(browser_subtitles, list) else [])[:MAX_TRACKS]:
+                try:
+                    path = (scratch / track['path']).resolve()
+                    if not path.is_relative_to(scratch.resolve()) or not path.is_file():
+                        raise ValueError()
+                    subtitle_tracks.append({**track, 'path': str(path)})
+                except (KeyError, TypeError, ValueError, OSError):
+                    add_issue(subtitle_report, 'failed')
+                    emit('subtitles', 'Browser returned an invalid subtitle file; continuing with the video.')
             if result['source'] == 'files':
                 title = result['title'] or 'Video'
                 paths = [(scratch / name).resolve() for name in result['paths']]
@@ -283,7 +383,8 @@ def main(kind, quality, directory, url, mode='extract'):
                 browser_download = scratch / 'browser-download'
                 browser_download.mkdir()
                 title, paths = fetch(candidate, kind, quality, browser_download, result['referer'],
-                                     scratch / 'browser-cookies.txt', result.get('user_agent'))
+                                     scratch / 'browser-cookies.txt', result.get('user_agent'), None,
+                                     subtitle_tracks, None, subtitle_report)
                 title = result['title'] or title
             print('TITLE:' + json.dumps(title), flush=True)
         fetching = False
@@ -291,11 +392,15 @@ def main(kind, quality, directory, url, mode='extract'):
         emit('convert', 'Checking media and converting to the selected format.')
         ext = 'mp3' if kind == 'audio' else 'mp4'
         staged = scratch / f'finished.{ext}'
-        save_media(paths, kind, quality, staged)
+        if subtitle_tracks or any(subtitle_report.values()):
+            subtitle_metadata = save_media(paths, kind, quality, staged, subtitle_tracks, subtitle_report)
+        else:
+            subtitle_metadata = save_media(paths, kind, quality, staged)
         stem = sanitize_filename(title).strip('. ').encode()[:140].decode(errors='ignore') or 'Video'
         output = Path(directory) / f'{stem}.{ext}'
         staged.replace(output)
-        print('RESULT:' + json.dumps({'title': title, 'filepath': str(output)}), flush=True)
+        print('RESULT:' + json.dumps({'title': title, 'filepath': str(output),
+                                     **(subtitle_metadata or subtitle_result([], subtitle_report))}), flush=True)
 
 
 def cli():
