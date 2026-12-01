@@ -19,7 +19,7 @@ STAGES = {
     'setup': 'Checking download setup', 'extract': 'Reading the video page',
     'browser_start': 'Starting Chromium', 'page': 'Loading the page',
     'player': 'Looking for the player', 'record': 'Recording playback',
-    'download': 'Downloading media', 'convert': 'Finishing the file',
+    'download': 'Downloading media', 'subtitles': 'Saving subtitles', 'convert': 'Finishing the file',
     'complete': 'Complete',
 }
 LOG_LIMIT = 96 * 1024
@@ -183,6 +183,7 @@ def report(store, job=None, workers=None):
         lines.extend(['', f'Job: {job["id"]}', f'Site: {urlsplit(job["url"]).hostname or "unknown"}',
                       f'Active source: {urlsplit(job.get("active_url") or job["url"]).hostname or "unknown"}',
                       f'Mode: {job.get("mode", "auto")}', f'Format: {job["kind"]} {job["quality"]}',
+                      f'Subtitles: {job.get("subtitle_status", "unknown")}; saved tracks={job.get("subtitle_count", 0)}',
                       f'Status: {job["status"]}', f'Last stage: {STAGES.get(job.get("stage"), "Not recorded (older job or waiting)")}',
                       f'Stage began (UTC): {datetime.fromtimestamp(job["stage_at"], timezone.utc).isoformat(timespec="seconds") if job.get("stage_at") else "not recorded"}',
                       f'Error: {job["error"] or "none"}', '', 'DOWNLOAD LOG',

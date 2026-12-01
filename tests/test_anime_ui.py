@@ -152,3 +152,40 @@ def test_general_default_audio_queue_shared_links_and_routes(anime_ui):
     assert driver.script('return document.documentElement.scrollWidth<=innerWidth')
     driver.script(r'document.querySelector("a[href=\"/#library\"]").click()')
     wait(driver, 'typeof showView === "function" && !document.querySelector("#view-library").hidden')
+
+
+def test_saved_subtitle_status_and_vlc_help_are_clear(anime_ui):
+    driver, url, store = anime_ui
+    video, _ = saved(store, title='Subtitled video')
+    saved(store, kind='audio', title='Audio track')
+    driver.cdp('Emulation.setDeviceMetricsOverride', width=360, height=800, deviceScaleFactor=1, mobile=True)
+    driver.call('/url', {'url':url+'#library'})
+    wait(driver, 'document.querySelectorAll("#jobs article").length===2')
+    cases = [
+        ('included', '["en","ja"]', 'Subtitles included · English, Japanese', 'Choose an embedded subtitle track'),
+        ('none', [], 'No separate subtitles found', 'already drawn into the picture'),
+        ('partial', ['en'], 'Subtitles partly saved · English', 'Open Diagnostics'),
+        ('unavailable', 'invalid-json', 'Subtitles could not be saved', 'Open Diagnostics'),
+        ('unknown', None, '', 'Download it again'),
+    ]
+    for status, languages, summary, detail in cases:
+        driver.script('Object.assign(jobs.find(job=>job.kind==="video"),arguments[0]);Object.assign(jobs.find(job=>job.kind==="audio"),{subtitle_status:"included",subtitle_languages:["en"]});previous="";render()',
+                      dict(subtitle_status=status, subtitle_languages=languages, subtitle_count=2 if status=='included' else 0))
+        assert driver.script('return document.querySelector(".subtitle-summary")?.textContent || ""') == summary
+        assert detail in driver.script('return document.querySelector(".subtitle-detail").textContent')
+        assert driver.script('return document.querySelectorAll(".subtitle-detail").length') == 1
+        if summary:
+            assert driver.script('return document.querySelector(".subtitle-summary").classList.contains("job-error")') == (status in ('partial','unavailable'))
+        assert driver.script('return document.documentElement.scrollWidth<=innerWidth')
+    driver.script('document.querySelector(".subtitle-detail").parentElement.open=true')
+    driver.script(r'document.querySelector(".subtitle-detail").parentElement.querySelector("button[data-focus-key$=\":download-again\"]").click()')
+    wait(driver, 'document.querySelectorAll("#jobs article").length===3')
+    assert store.get(video['id'])['status'] == 'complete'
+    queued = [job for job in store.list() if job['status']=='queued']
+    assert len(queued)==1 and queued[0]['url']==video['url'] and queued[0]['quality']==video['quality']
+    helper = driver.script('return [...document.querySelectorAll("#jobs a")].find(a=>a.textContent==="Subtitles in VLC").getAttribute("href")')
+    assert helper == f'/vlc/jobs/{video["id"]}#vlc-subtitles'
+    driver.script(r'document.querySelector(".subtitle-detail").parentElement.querySelector("a[href$=\"#vlc-subtitles\"]").click()')
+    wait(driver, 'location.pathname.startsWith("/vlc/jobs/") && document.querySelector("#vlc-subtitles")')
+    assert 'Download it again' in driver.script('return document.querySelector("#vlc-subtitles").textContent')
+    assert 'does not guarantee' in driver.script('return document.querySelector("#vlc-subtitles").textContent')

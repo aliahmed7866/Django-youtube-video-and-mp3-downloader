@@ -88,6 +88,29 @@ def test_empty_playlist_and_help_report_readiness_without_launching(setup):
     assert client.get('/vlc/jobs/not-an-id').status_code == 404
 
 
+@pytest.mark.parametrize('status,expected', [
+    ('included','Subtitles included: English, Japanese.'),
+    ('none','No separate subtitles found.'),
+    ('partial','Subtitles partly saved: English, Japanese.'),
+    ('unavailable','Subtitles could not be saved.'),
+    ('unknown','Subtitle availability was not checked for this saved file.'),
+])
+def test_vlc_subtitle_help_explains_saved_track_status(setup, status, expected):
+    _, client, store = setup
+    job,_=saved(store,title='Test video')
+    store.update(job['id'],subtitle_status=status,subtitle_languages=['en','ja'],subtitle_count=2)
+    page=client.get(f'/vlc/jobs/{job["id"]}').text
+    assert expected in page
+    assert 'VLC’s subtitle menu' in page
+    assert 'does not guarantee a separate subtitle track was saved' in page
+    if status in ('partial','unavailable'):
+        assert 'Diagnostics in Library' in page
+    if status=='unknown':
+        assert 'Download it again' in page
+    audio,_=saved(store,kind='audio')
+    assert 'id="vlc-subtitles"' not in client.get(f'/vlc/jobs/{audio["id"]}').text
+
+
 @pytest.mark.parametrize('escape', ['absolute','traversal','symlink'])
 def test_vlc_does_not_expose_files_outside_download_directory(setup, escape):
     _, client, store = setup

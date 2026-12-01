@@ -3,6 +3,7 @@ import re
 from xml.etree import ElementTree as ET
 
 from flask import abort, render_template, request, url_for
+from .subtitle_status import subtitle_metadata
 
 
 def ready_path(store, job):
@@ -59,6 +60,7 @@ def install_vlc(app, store):
         if not re.fullmatch(r'[a-f0-9]{32}', ident):
             abort(404)
         audio = False
+        subtitles = subtitle_metadata({})
         if kind == 'jobs':
             job = store.get(ident)
             if not job:
@@ -66,6 +68,7 @@ def install_vlc(app, store):
             title = job['title'] or job['episode_label'] or 'Your download'
             ready, total = int(ready_path(store, job) is not None), 1
             audio = job['kind'] == 'audio'
+            subtitles = subtitle_metadata(job)
             media_url = url_for('file', ident=ident, play=1, _external=True)
             save_url = url_for('file', ident=ident)
         elif kind == 'series':
@@ -76,4 +79,4 @@ def install_vlc(app, store):
         else:
             abort(404)
         return render_template('vlc.html', kind=kind, ident=ident, title=title, ready=ready,
-                               total=total, audio=audio, media_url=media_url, save_url=save_url)
+                               total=total, audio=audio, media_url=media_url, save_url=save_url, **subtitles)

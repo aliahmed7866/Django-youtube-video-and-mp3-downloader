@@ -90,6 +90,25 @@ function source(url) {
   return 'Media';
 }
 const active = job => ['queued', 'downloading', 'processing', 'cancelling'].includes(job.status);
+function subtitleInfo(job) {
+  if (job.kind !== 'video' || job.status !== 'complete') return null;
+  let languages = job.subtitle_languages || [];
+  if (typeof languages === 'string') { try { languages = JSON.parse(languages); } catch { languages = []; } }
+  if (!Array.isArray(languages)) languages = [];
+  languages = [...new Set(languages.filter(value => typeof value === 'string' && value.trim()).map(value => {
+    try { return new Intl.DisplayNames(['en'], {type:'language'}).of(value.replaceAll('_','-')); } catch { return value; }
+  }))];
+  const names = languages.slice(0,4).join(', ') + (languages.length > 4 ? ` +${languages.length - 4} more` : '');
+  const included = names ? ` · ${names}` : Number(job.subtitle_count) > 0 ? ` · ${job.subtitle_count} track(s)` : '';
+  const states = {
+    included: {summary:'Subtitles included' + included, detail:'Choose an embedded subtitle track from the subtitle menu in VLC.'},
+    none: {summary:'No separate subtitles found', detail:'The video may still have subtitles already drawn into the picture.'},
+    partial: {summary:'Subtitles partly saved' + included, detail:'Some available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},
+    unavailable: {summary:'Subtitles could not be saved', detail:'The video is ready, but the available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},
+    unknown: {summary:'', detail:'Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.'}
+  };
+  return states[job.subtitle_status] || states.unknown;
+}
 function savePreferences() {
   const kind = $('input[name=kind]:checked').value;
   preferences = {...preferences, kind, [kind]: $('#quality').value};
@@ -231,6 +250,8 @@ function render() {
     if (job.progress === -1) transfer = 'Looking for video in the browser…';
     if (job.progress === -2) transfer = 'Recording playback in real time…';
     content.append(node('p', job.status === 'downloading' ? transfer : statuses[job.status] || job.status, 'status'));
+    const subtitles = subtitleInfo(job);
+    if (subtitles?.summary) content.append(node('p', subtitles.summary, 'subtitle-summary' + (subtitles.warning ? ' job-error' : '')));
     if (job.stage_label && ['downloading','processing','failed'].includes(job.status)) {
       content.append(node('p', `${job.status === 'failed' ? 'Stopped at' : 'Step'}: ${job.stage_label}`));
     }
@@ -245,6 +266,7 @@ function render() {
     const details = document.createElement('details'); details.className = 'job-more'; details.open = openJobDetails.has(job.id);
     const detailToggle = node('summary', 'Details'); detailToggle.dataset.focusKey = job.id + ':details'; details.append(detailToggle);
     if (job.error?.length > 240) details.append(node('p', job.error, 'failure-detail'));
+    if (subtitles) details.append(node('p', subtitles.detail, 'subtitle-detail hint'));
     const extraActions = node('div','','actions'); details.append(extraActions);
     details.ontoggle = () => { if (!details.isConnected) return; if (details.open) openJobDetails.add(job.id); else openJobDetails.delete(job.id); };
     const diagnostic = node('button', 'Diagnostics'); diagnostic.dataset.focusKey = job.id + ':diagnostics';
@@ -261,6 +283,22 @@ function render() {
       const vlc = MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || ''); vlc.classList.add('play-action'); actions.append(vlc);
       const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play'); play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job); actions.append(play);
       const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; extraActions.append(save);
+      if (subtitles) { const help = node('a','Subtitles in VLC'); help.href = `/vlc/jobs/${job.id}#vlc-subtitles`; extraActions.append(help); }
+      if (subtitles && !['included','none'].includes(job.subtitle_status)) {
+        const again = node('button','Download again'); again.dataset.focusKey = job.id + ':download-again';
+        again.onclick = async () => {
+          again.disabled = true;
+          try {
+            let backups = job.backups || [];
+            if (typeof backups === 'string') { try { backups = JSON.parse(backups); } catch { backups = []; } }
+            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
+            message('Added a new download to check available subtitles. Your saved file is unchanged.');
+            await viewSeries('');
+          } catch (error) { message(error.message); }
+          finally { again.disabled = false; }
+        };
+        extraActions.append(again);
+      }
     }
     const original = node('a', 'Original page'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; extraActions.append(original);
     function addAction(label, action, method = 'POST', target = actions) {

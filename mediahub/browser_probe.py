@@ -188,6 +188,33 @@ def frame_manifest_sources(state, requests_by_url, denied, eligible_after):
     return candidates
 
 
+def frame_subtitle_candidates(state, eligible_after):
+    """Copy only the selected player's current public caption metadata."""
+    if not state.get('video') or any(state.get(flag) for flag in ('advertising', 'locked', 'encrypted', 'challenge')):
+        return []
+    candidates, seen = [], set()
+    now = time.monotonic()
+    for item in state.get('subtitles', [])[:24]:
+        if not isinstance(item, dict):
+            continue
+        if item.get('source') == 'resource':
+            age = item.get('age')
+            if (not isinstance(age, (int, float)) or not 0 <= age <= 30 or now - age < eligible_after
+                    or item.get('status') not in (0, 200, 206)):
+                continue
+        try:
+            url = public_page(item.get('url', ''))
+        except (TypeError, ValueError):
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        candidates.append({'url': url, 'language': str(item.get('language') or '')[:80],
+                           'label': str(item.get('label') or '')[:120], 'default': bool(item.get('default')),
+                           'ext': str(item.get('ext') or '')[:16]})
+    return candidates
+
+
 def load_blob(driver, video):
     # File-backed blobs and inline data can be complete videos. MediaSource
     # object URLs have no Blob body and are left to the manifest route.
@@ -511,10 +538,13 @@ def discover(driver, url, scratch, select=None):
                 tested_blobs.add(src)
                 size = load_blob(driver, state['video'])
                 if size:
+                    captions = frame_subtitle_candidates(state, eligible_after)
                     emit('download', f'Saving complete browser media ({size} bytes).')
                     write_blob(driver, size, scratch)
                     inspect_frames(driver)
-                    return {'title': title, 'source': 'blob'}
+                    switch_frame(driver, path)
+                    result = {'title': title, 'source': 'blob', 'subtitle_candidates': captions}
+                    return select(result) if select else result
             if state.get('readyState', 0) >= 2 and state.get('sourceKind') in ('blob', 'stream') and not candidates and not state['duration']:
                 unrecordable_blob = True
             if candidates:
@@ -527,7 +557,8 @@ def discover(driver, url, scratch, select=None):
                     if choice in frame_candidates:
                         emit('download', 'Manifest found in the player frame resource history.')
                     emit('download', f'Player source selected: {choice}')
-                    result = {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0}
+                    result = {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0,
+                              'subtitle_candidates': frame_subtitle_candidates(state, eligible_after)}
                     if select is None:
                         return result
                     from .browser_transfer import InvalidManifestError
@@ -549,9 +580,12 @@ def discover(driver, url, scratch, select=None):
                 first_seen = candidate_key = None
                 playable_since = playable_since or time.monotonic()
                 if time.monotonic() - playable_since >= 2:
+                    captions = frame_subtitle_candidates(state, eligible_after)
                     record_playback(driver, state['video'], state['duration'], scratch, main_window, path)
                     inspect_frames(driver)
-                    return {'title': title, 'source': 'blob'}
+                    switch_frame(driver, path)
+                    result = {'title': title, 'source': 'blob', 'subtitle_candidates': captions}
+                    return select(result) if select else result
             else:
                 first_seen = candidate_key = playable_since = None
         else:
@@ -618,16 +652,30 @@ def probe(url, scratch, kind=None, quality=None):
 
         def selected(result):
             nonlocal transport
-            if not kind or not result.get('manifest'):
+            if not kind:
                 return result
-            from .browser_transfer import BrowserTransport, download_manifest
+            from .browser_transfer import BrowserTransport, download_manifest, download_player_subtitles
             from .public_download import MAX_BYTES
-            if transport is None:
+            candidates = result.pop('subtitle_candidates', [])
+            if kind != 'video':
+                candidates = []
+            else:
+                emit('subtitles', f'Selected player advertised {len(candidates)} subtitle track URL(s).')
+            tracks, report = [], {}
+            if transport is None and (result.get('manifest') or candidates):
                 proxy.allow_media_transfer(MAX_BYTES)
-                transport = BrowserTransport(driver)
+                if result.get('manifest'):
+                    transport = BrowserTransport(driver)
             with redirect_stdout(sys.stderr):
-                paths = download_manifest(driver, result['source'], kind, quality, scratch, transport=transport)
-            return {'title': result['title'], 'source': 'files', 'paths': [str(p.relative_to(scratch)) for p in paths]}
+                if result.get('manifest'):
+                    paths = download_manifest(driver, result['source'], kind, quality, scratch, transport=transport,
+                                              subtitle_tracks=tracks, subtitle_candidates=candidates, subtitle_report=report)
+                    result = {'title': result['title'], 'source': 'files', 'paths': [str(p.relative_to(scratch)) for p in paths]}
+                elif candidates:
+                    tracks = download_player_subtitles(driver, candidates, scratch, transport=transport, subtitle_report=report)
+            result['subtitles'] = [{**track, 'path': str(Path(track['path']).relative_to(scratch))} for track in tracks]
+            result['subtitle_report'] = report
+            return result
 
         try:
             result = discover(driver, url, scratch, select=selected if kind else None)
