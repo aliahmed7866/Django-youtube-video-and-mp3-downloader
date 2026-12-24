@@ -1,17 +1,19 @@
 <!doctype html>
+{% from 'art.html' import brand, icon %}
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="csrf-token" content="{{ csrf }}"><meta name="theme-color" content="#10191b">
+  <meta name="csrf-token" content="{{ csrf }}"><meta name="theme-color" content="#0b111d">
   <title>Video editor · Media Hub</title>
   <link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/editor.css">
+  <link rel="stylesheet" href="/static/theme.css">
   <script defer src="/static/timeline-model.js"></script>
   <script defer src="/static/editor.js"></script>
 </head>
 <body><div class="shell">
-<header><a class="brand" href="/">m<span>↘</span><strong>Media Hub</strong></a><a class="back" href="/#library">← Library</a></header>
+<header>{{ brand() }}<a class="back" href="/#library">{{ icon('back') }}Library</a></header>
 <main>
-  <div class="intro editor-intro"><h1>Video editor</h1><p class="subtitle">Add videos and audio, arrange your timeline, then export a file.<br>Trim, change speed and adjust sound on your device.</p></div>
+  <div class="intro editor-intro panorama summit"><h1>Video editor</h1><p class="subtitle">Trim clips, mix audio and export on your device.</p></div>
   <p id="notice" role="status" aria-live="polite"></p>
   <section class="composer" aria-labelledby="import-title">
     <div class="section-label"><span class="step">01</span><h2 id="import-title">Add media</h2></div>

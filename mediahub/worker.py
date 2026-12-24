@@ -9,6 +9,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from .organize import organize
 from .links import social_host
 from .diagnostics import STAGES, append_event
 from .subtitle_status import subtitle_metadata
@@ -315,6 +316,7 @@ class Worker:
                                        (result.get('title', path.stem), str(path.relative_to(self.store.root.resolve())),
                                         subtitles['subtitle_status'], json.dumps(subtitles['subtitle_languages']),
                                         subtitles['subtitle_count'], job['id']))
+                            organize(db, job['id'])
                         if self.store.get(job['id'])['status'] == 'cancelling':
                             self.store.update(job['id'], status='cancelled')
                         return

@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unicodedata
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, unquote_plus, urlsplit
 import uuid
 
 from flask import jsonify, request
@@ -23,7 +23,28 @@ DEFAULTS = [
     ('AllManga', 'https://allmanga.to/search-anime?query={query}', 'allmanga'),
     ('Miruro', 'https://www.miruro.cx/search?query={query}', 'generic'),
 ]
-PROFILES = {'generic', 'wordpress', 'allmanga'}
+PROFILES = {'generic', 'wordpress', 'allmanga', 'chia'}
+
+
+def chia_browse(template):
+    parsed = urlsplit(template)
+    return ((parsed.hostname or '').removeprefix('www.') == 'chia-anime.su'
+            and parsed.path.rstrip('/') == '/browse')
+
+
+def chia_template(template):
+    """Allow a copied search address, changing only its one keyword value."""
+    parsed = urlsplit(public_page(template))
+    fields = parsed.query.split('&')
+    indices = [i for i, field in enumerate(fields) if unquote_plus(field.partition('=')[0]) == 'keyword']
+    if len(indices) != 1:
+        raise ValueError('Use a Chia Anime browse address with one keyword parameter.')
+    index = indices[0]
+    value = fields[index].partition('=')[2]
+    if ('{' in value or '}' in value) and value != '{query}':
+        raise ValueError('Use {query} for the Chia Anime keyword.')
+    fields[index] = 'keyword={query}'
+    return parsed._replace(query='&'.join(fields)).geturl()
 
 
 def validate_provider(data):
@@ -32,6 +53,9 @@ def validate_provider(data):
     name, template, profile = data.get('name'), data.get('search_url'), data.get('profile', 'generic')
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
         raise ValueError('Use a source name of 1–80 characters.')
+    if isinstance(template, str) and len(template) <= 2000 and chia_browse(template):
+        template = chia_template(template)
+        profile = 'chia'
     if not isinstance(template, str) or len(template) > 2000 or template.count('{query}') != 1:
         raise ValueError('Search address must contain {query} exactly once.')
     parsed = urlsplit(public_page(template.replace('{query}', 'anime')))
@@ -53,7 +77,7 @@ def title_key(title):
     return re.sub(r'[^\w]+', ' ', title).strip()
 
 
-def group_results(states):
+def group_results(states, query=None):
     groups = {}
     for state in states:
         for item in state.get('results', []):
@@ -63,7 +87,42 @@ def group_results(states):
             if not any((v['source_id'], v['url'], v['languages']) ==
                        (version['source_id'], version['url'], version['languages']) for v in group['versions']):
                 group['versions'].append(version)
+    if query:
+        exact = title_key(query)
+        return [groups[k] for k in sorted(groups, key=lambda k: k != exact)]
     return list(groups.values())
+
+
+def clean_card(item, host, profile):
+    """Keep invalid cards and mismatched episode links out of the queue."""
+    if (not isinstance(item, dict) or not isinstance(item.get('title'), str)
+            or not item['title'].strip() or not isinstance(item.get('url'), str)):
+        return None
+    try:
+        url = public_page(item['url'])
+        parsed = urlsplit(url)
+        if parsed.hostname.removeprefix('www.') != host:
+            return None
+    except ValueError:
+        return None
+    languages = item.get('languages')
+    languages = [lang for lang in ('sub', 'dub') if isinstance(languages, list) and lang in languages]
+    card = dict(title=item['title'].strip()[:200], url=url, languages=languages)
+    if profile == 'chia':
+        counts = item.get('counts')
+        if isinstance(counts, dict):
+            card['counts'] = {lang: counts[lang] for lang in languages
+                              if type(counts.get(lang)) is int and 0 < counts[lang] <= 99999}
+        card['shared'] = True
+        if isinstance(item.get('episodes_url'), str) and re.fullmatch('/detail/[^/]+/?', parsed.path):
+            try:
+                watch = urlsplit(public_page(item['episodes_url']))
+                if (watch.scheme == parsed.scheme and watch.netloc == parsed.netloc and
+                        watch.path.rstrip('/') == parsed.path.rstrip('/').replace('/detail/', '/watch/', 1)):
+                    card['episodes_url'] = watch.geturl()
+            except ValueError:
+                pass
+    return card
 
 
 def run_provider(provider, query, root, cancelled):
@@ -126,7 +185,7 @@ class SearchManager:
     @staticmethod
     def _snapshot(job):
         value = copy.deepcopy({k:v for k,v in job.items() if not k.startswith('_')})
-        value['groups'] = group_results(value['sources'])
+        value['groups'] = group_results(value['sources'], value['query'])
         return value
 
     def get(self, ident):
@@ -156,13 +215,9 @@ class SearchManager:
                 items = []
                 host = urlsplit(search_url(provider, job['query'])).hostname.removeprefix('www.')
                 for item in value.get('results', [])[:80]:
-                    url = public_page(item['url'])
-                    if urlsplit(url).hostname.removeprefix('www.') != host:
-                        continue
-                    title = item.get('title', '')
-                    languages = [v for v in item.get('languages', []) if v in ('sub', 'dub')]
-                    if isinstance(title, str) and title.strip():
-                        items.append(dict(title=title[:200], url=url, languages=sorted(set(languages))))
+                    card = clean_card(item, host, provider['profile'])
+                    if card:
+                        items.append(card)
                 with self.lock:
                     state.update(status=('partial' if value.get('notice') else 'ok') if items else 'empty', results=items,
                                  message=value.get('notice', '')[:400] or ('' if items else 'No matching titles found.'))
@@ -207,7 +262,9 @@ def install_anime(app, store):
 
     def providers():
         with store.connect() as db:
-            return [{**dict(row), 'enabled': bool(row['enabled'])} for row in db.execute('SELECT * FROM anime_sources ORDER BY name COLLATE NOCASE')]
+            rows = db.execute('SELECT * FROM anime_sources ORDER BY name COLLATE NOCASE')
+            return [{**dict(row), 'enabled': bool(row['enabled']),
+                     'profile': 'chia' if chia_browse(row['search_url']) else row['profile']} for row in rows]
 
     @app.get('/api/anime/sources', endpoint='anime_sources')
     def list_sources():
@@ -251,6 +308,11 @@ def install_anime(app, store):
         if type(data.get('fresh', False)) is not bool:
             return jsonify(error='Choose whether to refresh this search.'), 400
         selected = [p for p in providers() if p['enabled']]
+        source_id = data.get('source_id', '')
+        if source_id != '':
+            selected = [p for p in selected if p['id'] == source_id]
+            if not selected:
+                return jsonify(error='Choose an enabled search source.'), 400
         if not selected:
             return jsonify(error='Enable at least one search source below.'), 400
         try:

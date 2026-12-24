@@ -178,6 +178,14 @@ function manageCollection(group) {
     const save = node('a','Save ready files · ZIP'); save.href = `/api/series/${group.id}/archive`;
     controls.append(playlist, save);
   }
+  if (group.automatic) {
+    controls.append(actionButton('Ungroup and keep files', group.id + ':ungroup', async () => {
+      if (!confirm('Show these items separately in Library? All downloads and watch marks will be kept. Any continuous video for this collection will be cleared.')) return;
+      const result = await api(`/api/series/${group.id}/ungroup`, 'POST', {});
+      $('#library-message').textContent = `${result.ungrouped} downloads returned to Singles.`;
+      await viewSeries('');
+    }));
+  }
   if (group.watched) controls.append(actionButton(`Delete ${group.kind === 'audio' ? 'played' : 'watched'} (${group.watched})`, group.id + ':delete-watched', () => removeCollection(group, true), 'danger'));
   if (!group.queued && !group.active) {
     controls.append(actionButton('Delete collection', group.id + ':delete', () => removeCollection(group, false), 'danger'));
@@ -207,11 +215,13 @@ function renderSeries(groups) {
     const meta = node('div', '', 'collection-meta');
     meta.append(node('span', group.kind === 'audio' ? 'Audio' : 'Video'),
       node('span', `${ready} / ${group.total} ready`));
-    const title = node('h3',group.name);
+    if (group.automatic) meta.firstChild.append(node('span', 'Auto', 'auto-badge'));
+    const heading = node('div', '', 'series-heading');
+    heading.append(coverArt(group.name), node('h3', group.name));
     const progress = document.createElement('progress');
     progress.value = group.watched; progress.max = group.total;
     progress.setAttribute('aria-label', group.kind === 'audio' ? 'Played' : 'Watched');
-    card.append(meta, title, progress);
+    card.append(meta, heading, progress);
     const parts = [`${group.watched} of ${group.total} ${group.kind === 'audio' ? 'played' : 'watched'}`];
     if (group.active) parts.push(`${group.active} active`);
     if (group.queued) parts.push(`${group.queued} waiting`);

@@ -1,0 +1,199 @@
+/* Local artwork and common controls for phone and desktop. */
+:root {
+  --ink: #f1f5ff;
+  --base: #0b111d;
+  --surface: #141e2e;
+  --field: #0e1726;
+  --raised: #223046;
+  --accent: #83ebcf;
+  --muted: #a6b5cb;
+  --line: #2a394f;
+  color: var(--ink);
+  background: var(--base);
+}
+body { background: none }
+.shell { max-width: 1060px }
+header { height: 78px }
+.brand { gap: 10px }
+.brand strong { margin: 0; font-size: 19px; font-weight: 750; letter-spacing: -.6px }
+.back, .app-tabs button, .editor-nav, #submit, #anime-submit {
+  display: inline-flex; justify-content: center; align-items: center; gap: 9px
+}
+.back { min-height: 42px; color: #ccd8eb; padding: 8px 14px; font-size: 12px }
+.back .icon { width: 15px }
+.icon {
+  display: inline-block; flex: none; vertical-align: middle; width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.app-navigation { background: #0b111df5; border: none; gap: 8px; padding: 10px 0 }
+.app-tabs { gap: 8px }
+.app-tabs button, .editor-nav {
+  background: transparent; border: 1px solid transparent; border-radius: 12px;
+  min-height: 48px; color: #b1bed0; font-weight: 600; font-size: 14px; text-decoration: none;
+}
+.app-tabs button[aria-selected=true] { color: var(--accent); background: #143237; border-color: #26504d }
+.app-tabs button span { color: var(--accent); background: #224542 }
+.editor-nav:hover, .app-tabs button[aria-selected=false]:hover { background: var(--surface) }
+.summit, .cover-0 { --scene: url("art/summit.svg") }
+.express, .cover-1 { --scene: url("art/express.svg") }
+.beacon, .cover-2 { --scene: url("art/beacon.svg") }
+.cover-3 { --scene: url("art/summit.svg"); filter: hue-rotate(48deg) }
+.panorama, .app-view .panorama {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  background: linear-gradient(90deg,#192339 47%,transparent 74%), var(--scene) right center / auto 100% no-repeat, #192339;
+  padding: 24px 30px; margin: 8px 0 20px; min-height: clamp(160px, 24vw, 204px);
+  border-radius: 20px; box-shadow: inset 0 0 0 1px #ffffff0a; gap: 12px; overflow: hidden;
+}
+
+.panorama h1, .app-view .panorama h1, #view-add .panorama h1, .vlc-page h1 {
+  font: 750 clamp(30px, 4.6vw, 46px)/1.08 system-ui,sans-serif;
+  letter-spacing: -.045em; margin: 0; color: #fff;
+}
+.panorama .subtitle, .app-view .panorama .subtitle {
+  color: #d2dded; line-height: 1.5; margin: 7px 0 0; max-width: 34ch; font-size: 15px;
+}
+.panorama.intro { gap: 0 }
+.panorama > button { margin: 0; background: #ffffff12; border: 1px solid #ffffff35; min-height: 40px; padding: 8px 15px }
+.composer, .anime-card, .series-card, .help, .preview-panel, .inspector-panel, dialog {
+  background: var(--surface); color: var(--ink); border-color: var(--line); box-shadow: none
+}
+.help { margin-bottom: 12px }
+.help p { color: var(--muted) }
+.help summary, .app-tools>summary, .series-management>summary { color: #dbe6f4; font-size: 14px }
+.hint, .job p { font-size: 12px }
+label, legend { color: #d4deef; font-weight: 550; font-size: 13px }
+#url, input[type=url], input[type=search], select,
+.anime-search input:not([type=checkbox]):not([type=hidden]), .series-composer input:not([type=checkbox]),
+#source-form input:not([type=checkbox]), #source-dialog input:not([type=checkbox]),
+.series-composer textarea, #source-dialog textarea, #diagnostics-report {
+  background: var(--field); color: var(--ink); border-color: #37485f; font-size: 14px; border-radius: 11px;
+}
+input::placeholder, textarea::placeholder { color: #90a2ba }
+#url:focus, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px
+}
+button { border-radius: 11px; min-height: 44px; font-size: 13px }
+button, a, summary, select, .choice { touch-action: manipulation }
+.secondary, .series-composer button:not(.primary), #source-bookmarks button, #source-dialog button:not(.primary),
+.actions button, .job .actions a:not(.play-action), .series-card .actions>a:not(.play-action),
+.filters button[aria-pressed=true], .job-icon, .collection h2 span, .empty-icon {
+  background: var(--raised); color: #e4edf9;
+}
+.choice { border-color: #394960; background: var(--field); min-height: 46px; border-radius: 11px }
+.choice:has(input:checked) { color: var(--accent); background: #143237; border-color: #4d9787 }
+input[type=radio], input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); flex-shrink: 0 }
+.primary, .anime-version>button, .job .actions .play-action, .series-card .actions .play-action {
+  background: var(--accent); color: #092421; font-weight: 700
+}
+#submit, #anime-submit { min-height: 48px; font-size: 14px }
+#submit .icon, #anime-submit .icon { width: 17px }
+#message:empty, #anime-status:empty, #anime-results:empty, #anime-provider-message:empty,
+#anime-form .anime-options:not(:has(>:not([hidden]))) { display: none }
+#series-import>summary { color: var(--ink); font-size: 15px }
+#series-import>summary .icon { margin: 0 10px 3px 4px; color: var(--accent) }
+.single-composer, .anime-search { margin-bottom: 14px }
+.download-options>summary, .batch-extra-options>summary, .job-more>summary { font-size: 13px; color: #c2cfe2 }
+#anime-query { flex: 1 1 0; width: 0; min-width: 0 }
+.search-filters { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; margin-top: 18px }
+.search-filters select { margin-top: 8px; display: block; min-width: 0; width: 100%; text-overflow: ellipsis }
+.result-summary { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+#anime-status { margin: 16px 0 8px }
+#anime-refresh { margin-top: 8px; padding: 0; width: 44px; flex: none; color: var(--accent); background: transparent }
+.result-summary + .source-progress { margin-top: 4px }
+.anime-version a .icon, .anime-source-state a .icon { width: 14px; height: 14px; margin-left: 6px }
+.file-button.secondary { background: var(--raised); color: var(--ink) }
+#anime-results[aria-busy=true]:empty { display: block; height: 3px; background: var(--accent); opacity: .7 }
+#anime-source-settings summary { color: var(--ink); font-weight: 600 }
+#anime-source-count { color: var(--muted); font-weight: 400 }
+.source-row label { min-width: 0; flex: 1 1 120px; overflow-wrap: anywhere; white-space: normal }
+#anime-chia { color: var(--accent); width: 100%; margin: 4px 0 0 }
+.anime-source-state { font-size: 13px }
+.anime-source-state .hint { color: #cad4e6; overflow-wrap: anywhere }
+.anime-empty { grid-column: 1 / -1 }
+.anime-empty p { margin: 0 0 10px; font-size: 14px }
+.anime-card { background: var(--field) }
+.anime-card-heading, .series-heading { display: flex; align-items: center; gap: 14px; margin: 0 0 14px }
+.cover-art { flex: none; width: 58px; height: 64px; border-radius: 10px; background: var(--scene) 80% center / cover; box-shadow: inset 0 0 0 1px #ffffff13 }
+.series-heading { margin-top: 14px }
+.series-heading h3, .inside-collection .series-heading h3, .anime-card-heading h3 {
+  font: 650 19px/1.3 system-ui,sans-serif; margin: 0; letter-spacing: -.45px
+}
+.inside-collection .series-heading h3 { font-size: clamp(20px, 4vw, 28px) }
+.anime-version:last-child { padding-bottom: 0 }
+.anime-language, .auto-badge { padding: 5px 9px; border-radius: 7px; border: none; background: #19363b; color: var(--accent); font-size: 12px }
+.auto-badge { letter-spacing: .3px; text-transform: none; margin-left: 10px; font-size: 11px }
+.shared-track { flex-basis: 100%; font-size: 12px; color: var(--muted); line-height: 1.5 }
+.anime-version a, .anime-source-state a { font-size: 12px; min-height: 44px; display: flex; align-items: center }
+.anime-version a { color: #c9d6eb }
+.library-overview button { background: var(--surface); border-radius: 14px }
+.library-overview strong { font-weight: 650; line-height: 1; font-variant-numeric: tabular-nums }
+.library-overview button:nth-child(2) strong { color: #afa7ff }
+.library-overview button:nth-child(3) strong { color: #ffbc8b }
+.library-overview span { color: #c9d6eb }
+.library-search #search { min-height: 44px }
+#series-section { padding-bottom: 15px }
+.collection h2 { font-size: 20px; letter-spacing: -.5px }
+.series-card progress, .series-card progress::-webkit-progress-bar { background: #33425c }
+.actions button, .actions a, .job .actions>* { min-height: 44px; font-size: 12px; border-radius: 10px }
+.series-card .actions .danger { color: #ffb7a4; background: #422e2a }
+.inside-collection .job.watched .job-icon { color: #052820 }
+.series-management>summary { min-height: 40px }
+.job-icon { display: grid; place-items: center; min-height: 40px; color: var(--accent) }
+.job-icon .icon { width: 19px; height: 19px }
+.job h3 { line-height: 1.4; font-size: 16px }
+.job .source-badge { font-size: 11px }
+#continuous-status { border-color: #33897b; background: #163438 }
+#empty { border-color: #37485f }
+#empty .empty-icon { color: var(--accent) }
+@media (max-width: 760px) {
+  .shell { padding-inline: 16px }
+  header { height: 66px }
+  .brand img { width: 32px; height: 32px }
+  .brand strong { font-size: 17px }
+  .back { font-size: 12px; padding: 8px 12px; gap: 6px }
+  .app-navigation { padding: 7px 0; gap: 4px }
+  .app-tabs { gap: 4px }
+  .app-tabs button, .editor-nav { flex-direction: column; font-size: 12px; gap: 4px; min-height: 56px; padding: 6px 2px }
+  .app-tabs button span { display: none }
+  .app-view .panorama, .panorama {
+    margin: 5px 0 14px; padding: 18px; min-height: 140px; border-radius: 16px;
+    background: linear-gradient(90deg, #182239 0%,#182239ee 30%,#182239b0 44%,transparent 73%),var(--scene) right center / cover, #192339;
+  }
+  .panorama h1, .app-view .panorama h1, #view-add .panorama h1 { font-size: clamp(24px, 7.2vw, 34px) }
+  .panorama .subtitle, .app-view .panorama .subtitle { max-width: 19ch; font-size: 13px; line-height: 1.45 }
+  .panorama.beacon .subtitle { display: none }
+  .panorama>button { min-height: 40px; font-size: 12px }
+  .composer, .help { padding: 16px }
+  #series-import>summary { font-size: 13px }
+  .search-filters { gap: 9px; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) }
+  .search-filters select, #quality { min-width: 0; font-size: 13px; padding-inline: 8px 2px }
+  .anime-search .url-row button { flex: none; padding-inline: 13px; gap: 6px }
+  #anime-cancel { width: 100% }
+  #anime-submit { font-size: 13px }
+  .anime-options { margin-top: 12px }
+  .anime-options .choice { flex: 1 1 auto }
+  .anime-card { padding: 13px }
+  .anime-card-heading { gap: 10px }
+  .anime-card-heading h3 { font-size: 17px }
+  .anime-version { gap: 8px }
+  .anime-version button { padding-inline: 11px; font-size: 12px }
+  .source-row button { font-size: 12px; padding: 10px }
+  .library-overview { gap: 7px }
+  .library-overview span { font-size: 11px }
+  #submit { font-size: 13px; padding-inline: 10px; gap: 6px }
+  .job>.actions { grid-column: 1 / -1 }
+  .series-card>.actions>* { padding-inline: 10px }
+  .job .actions button, .job .actions a { font-size: 12px }
+}
+@media (max-width: 379px) {
+  .shell { padding-inline: 12px }
+  #submit .icon, #anime-submit .icon { display: none }
+  #series-import>summary .icon { margin-inline: 1px 6px }
+  .choice { padding-inline: 9px }
+  .library-overview button { padding: 12px 8px }
+  .library-overview span { font-size: 10px }
+  .brand { gap: 6px }
+  .header-actions { gap: 5px }
+  #install-app { padding: 8px }
+  .header-actions:has(#install-app:not([hidden])) .back .icon { display: none }
+}

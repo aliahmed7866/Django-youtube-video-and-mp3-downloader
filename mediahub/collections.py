@@ -52,6 +52,23 @@ def cleanup_removed(store, ids=None):
 def install_collections(app, store, cast):
     cleanup_removed(store)
 
+    @app.post('/api/series/<ident>/ungroup')
+    def ungroup(ident):
+        with cast.lock:
+            with store.connect() as db:
+                db.execute('BEGIN IMMEDIATE')
+                if not db.execute('SELECT 1 FROM batches WHERE id=? AND auto_key IS NOT NULL', (ident,)).fetchone():
+                    return jsonify(error='Choose an automatic collection.'), 409
+                jobs = db.execute('SELECT id,status FROM jobs WHERE batch_id=?', (ident,)).fetchall()
+                if any(job['status'] != 'complete' for job in jobs):
+                    return jsonify(error='Wait for the collection to finish.'), 409
+                # Empty keys opt these items out of future scans, including after restart.
+                db.execute("""UPDATE jobs SET batch_id='',position=0,episode_label='',auto_key='',auto_number=NULL
+                              WHERE batch_id=?""", (ident,))
+                db.execute('DELETE FROM batches WHERE id=?', (ident,))
+            cast.discard_if_overlap([job['id'] for job in jobs])
+        return jsonify(ungrouped=len(jobs))
+
     @app.post('/api/series/<ident>/watched')
     def watched(ident):
         data = request.get_json(silent=True)

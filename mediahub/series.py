@@ -173,7 +173,9 @@ def install_series(app, store, validate):
             result = discover_page(url, store.root, language)
             return jsonify(entries=entries_from(result['entries'], validate), name=result.get('title',''),
                            token=uuid.uuid4().hex, notice=(f'Showing explicitly labelled {language} episodes. ' if language != 'all' else '') +
-                           'Only links listed on this page are included. Review the season and sub/dub. Import other pages separately.' +
+                           ('These links do not specify Sub or Dub. Check the audio on one episode before queuing a season. '
+                            if result.get('languages', {}).get('unknown') and language == 'all' else '') +
+                           'Review the season and language. Only episodes on this page are included.' +
                            (' The list was limited to 500 episodes.' if result.get('truncated') else ''))
         except (ValueError, TypeError, OSError) as exc:
             return bad(exc)
