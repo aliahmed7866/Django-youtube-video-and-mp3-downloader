@@ -7,16 +7,56 @@ CONFIG_DIR="${MEDIAHUB_CONFIG_DIR:-$HOME/.config/mediahub}"
 STATE_DIR="${MEDIAHUB_STATE_DIR:-$HOME/.local/state/mediahub}"
 SERVICE_DIR="$PREFIX/var/service/mediahub"
 cd "$APP_DIR"
-command -v flock >/dev/null 2>&1 || pkg install -y util-linux
-if [ "${MEDIAHUB_FROM_DEPLOY:-0}" != 1 ]; then
-  pkg install -y python ffmpeg nodejs clang make termux-services
-fi
+
+# Even "pkg install" of an installed package can refresh every enabled
+# repository. A code update shouldn't depend on the state of a mirror.
+missing=()
+require_tools() {
+  local package="$1" tool
+  shift
+  for tool in "$@"; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      missing+=("$package")
+      break
+    fi
+  done
+}
+
+install_missing() {
+  if [ "${#missing[@]}" -eq 0 ]; then return 0; fi
+  printf 'Required Termux packages missing: %s\n' "${missing[*]}" >&2
+  if [ "${MEDIAHUB_FROM_DEPLOY:-0}" = 1 ]; then
+    echo 'Run bash termux/install-service.sh in the Media Hub checkout to install them.' >&2
+    exit 1
+  fi
+  if ! pkg install -y "${missing[@]}"; then
+    echo 'Package installation failed before restart. For mirror errors, run termux-change-repo, select another mirror for Main and any enabled X11 repository, then run pkg update and retry.' >&2
+    exit 1
+  fi
+  missing=()
+}
+
+require_tools util-linux flock
+require_tools python python
+require_tools ffmpeg ffmpeg ffprobe
+require_tools nodejs node
+require_tools termux-services sv runsv svlogd
+install_missing
 if ! ffmpeg -version >/dev/null 2>&1; then
   echo 'FFmpeg cannot run. Run pkg upgrade, then retry installation.' >&2
   exit 1
 fi
-[ -d .venv ] || python -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+[ -x .venv/bin/python ] || python -m venv .venv
+# Check the actual requirements (including extras) locally first. Only
+# dependency changes or a new environment might need packages built on-device.
+if ! .venv/bin/python -m pip install --no-index --disable-pip-version-check -r requirements.txt >/dev/null 2>&1; then
+  if [ "${MEDIAHUB_FROM_DEPLOY:-0}" != 1 ]; then
+    require_tools clang clang
+    require_tools make make
+    install_missing
+  fi
+  .venv/bin/python -m pip install -r requirements.txt
+fi
 mkdir -p "$CONFIG_DIR" "$STATE_DIR" "$SERVICE_DIR/log"
 chmod 700 "$CONFIG_DIR" "$STATE_DIR"
 if [ ! -f "$CONFIG_DIR/env" ]; then
@@ -41,7 +81,6 @@ mv "$SERVICE_DIR/run.new" "$SERVICE_DIR/run"
 export SVDIR="$PREFIX/var/service"
 . "$APP_DIR/termux/service-control.sh"
 # Serialize the final state change with Admin Hub. Dependencies can install while stopped.
-command -v flock >/dev/null || pkg install -y util-linux
 exec 8>"$SERVICE_DIR/.control.lock"
 flock -w 20 8 || { echo 'Service control is busy. Retry the update.' >&2; exit 1; }
 # Migrate a Stop issued by an older hub (runsv's wanted-state byte is "d").

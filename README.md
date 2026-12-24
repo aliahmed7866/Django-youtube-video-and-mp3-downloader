@@ -249,7 +249,11 @@ sv down mediahub
 cat ~/.local/state/mediahub/deploy-status.txt
 ```
 
-The `mediahub-deploy` service checks `master` every five minutes, fast-forwards clean checkouts, installs requirements, restarts the app and records success only after its health check. Dirty checkouts, other branches, and divergent history are left alone. Failed deployments are reported and retried; there is no automatic rollback. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. Manual update: `bash termux/update.sh`.
+The `mediahub-deploy` service checks `master` every five minutes. It fast-forwards clean checkouts, checks dependencies and restarts the app if it is enabled. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
+
+Updates reuse installed tools and check Python requirements locally first. A normal code update needs Git access but skips the Termux package mirrors and Python package index when everything is installed. The watcher reports missing system tools so you can install them with `bash termux/install-service.sh`.
+
+If Git finished updating but Termux reports **File has unexpected size**, the package mirror may be out of sync. Run `termux-change-repo`, choose a different mirror for Main and any enabled X11 repository, then run `pkg update`. Once that succeeds, run `bash termux/install-service.sh` from the checkout to finish the update. See [Termux package management](https://github.com/termux/termux-packages/wiki/Package-Management) for mirror settings.
 
 Edit `MEDIAHUB_PORT` in the private env file and rerun the installer to change ports. For first installation, `MEDIAHUB_PORT=8083 bash termux/install-service.sh` sets it. `MEDIAHUB_DATA_DIR` and `MEDIAHUB_ADMIN_URL` are also configurable there. Termux services resume when its service supervisor starts. Android reboot startup requires your existing Termux:Boot setup to start that supervisor; Android battery restrictions can still suspend Termux.
 
