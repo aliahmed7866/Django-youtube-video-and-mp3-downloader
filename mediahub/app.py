@@ -16,6 +16,8 @@ from .browser_probe import browser_tools
 from .diagnostics import STAGES, check_browser, report
 from .series import install_series, entries_from
 from .vlc import install_vlc, ready_path
+from .collections import install_collections
+from .cast import install_cast
 
 
 def youtube_url(raw):
@@ -168,8 +170,9 @@ def create_app(data_dir=None):
                 raise ValueError()
         except ValueError:
             return jsonify(error='History limit must be between 1 and 5000.'), 400
-        rows = [{**job, 'stage_label': STAGES.get(job['stage'], '')} for job in store.list(limit)]
-        return jsonify(jobs=rows, series=store.batches(), free_bytes=shutil.disk_usage(root).free, **store.summary())
+        rows = [{**job, 'stage_label': STAGES.get(job['stage'], '')}
+                for job in store.list(limit, singles=request.args.get('singles') == '1')]
+        return jsonify(jobs=rows, series=store.batches(), cast=cast.status(), free_bytes=shutil.disk_usage(root).free, **store.summary())
 
     @app.get('/api/diagnostics')
     @app.get('/api/jobs/<ident>/diagnostics')
@@ -253,24 +256,11 @@ def create_app(data_dir=None):
             abort(404)
         return send_file(path, as_attachment=request.args.get('play') != '1', download_name=path.name, conditional=True)
 
-    @app.delete('/api/jobs/<ident>')
-    def delete(ident):
-        job = store.get(ident)
-        if not job:
-            abort(404)
-        # Cancelled work may still be shutting down; delete only settled jobs.
-        if job['status'] not in ('complete', 'failed', 'cancelled'):
-            return jsonify(error='Wait for the download to finish cancelling before removing it.'), 409
-        directory = root / 'downloads' / ident
-        if directory.exists():
-            shutil.rmtree(directory)
-        with store.connect() as db:
-            db.execute('DELETE FROM jobs WHERE id=?', (ident,))
-        return '', 204
-
     from .anime_search import install_anime
     install_anime(app, store)
     install_series(app, store, media_url)
     install_vlc(app, store)
+    cast = install_cast(app, store)
+    install_collections(app, store, cast)
     install_editor(app, root)
     return app

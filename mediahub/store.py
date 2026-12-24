@@ -44,9 +44,10 @@ class Store(SeriesStore):
         finally:
             db.close()
 
-    def list(self, limit=200):
+    def list(self, limit=200, singles=False):
         with self.connect() as db:
-            return [job_record(x) for x in db.execute("SELECT * FROM jobs ORDER BY status IN ('queued','downloading','processing','cancelling') DESC, created DESC LIMIT ?", (limit,))]
+            where = "WHERE batch_id=''" if singles else ""
+            return [job_record(x) for x in db.execute(f"SELECT * FROM jobs {where} ORDER BY status IN ('queued','downloading','processing','cancelling') DESC, created DESC LIMIT ?", (limit,))]
 
     def summary(self):
         with self.connect() as db:

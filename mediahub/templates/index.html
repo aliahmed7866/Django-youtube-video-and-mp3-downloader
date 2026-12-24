@@ -38,13 +38,17 @@
   <div id="view-library" class="app-view" role="tabpanel" aria-labelledby="tab-library" hidden>
     <div class="view-heading"><div><h1>Library</h1><p class="subtitle">Your videos, audio and download queue.</p></div><button type="button" class="secondary" data-go-view="add">Add a link</button></div>
     <div class="library-overview" aria-label="Library overview"><button type="button" data-library-filter="complete"><strong id="library-ready">0</strong><span>Ready to play</span></button><button type="button" data-library-filter="active"><strong id="library-active">0</strong><span>In the queue</span></button><button type="button" data-library-filter="failed"><strong id="library-failed">0</strong><span>Need attention</span></button></div>
-  <section id="series-section" class="collection" hidden aria-labelledby="series-title"><h2 id="series-title">Series &amp; groups</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div></section>
-  <section class="collection downloads-list" aria-labelledby="collection-title">
-    <div id="series-filter" hidden><p id="series-filter-name"></p><button id="all-downloads" type="button">Show all downloads</button></div>
-    <div class="collection-heading"><div><h2 id="collection-title">Downloads <span id="count">0</span></h2></div><p id="storage" class="hint"></p></div>
-    <div class="toolbar"><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="media-filter" aria-label="Filter by media type"><option value="all">All media</option><option value="video">Video</option><option value="audio">Audio</option></select><input id="search" type="search" aria-label="Search downloads" placeholder="Search your collection"></div><details class="library-filter-details"><summary>More filters</summary><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select></details></div>
-    <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
     <p id="library-message" role="status" aria-live="polite"></p>
+    <div id="series-filter" hidden><button id="all-downloads" class="secondary" type="button">← All collections</button></div>
+    <div id="continuous-status" role="status" hidden></div>
+    <div class="library-search"><input id="search" type="search" aria-label="Search downloads" placeholder="Search files and collections"><button id="library-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="library-options">Filters</button></div>
+    <div class="toolbar" id="library-options" hidden><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="media-filter" aria-label="Filter by media type"><option value="all">All media</option><option value="video">Video</option><option value="audio">Audio</option></select></div><details class="library-filter-details"><summary>More filters</summary><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select></details></div>
+    <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
+    <section id="series-section" class="collection" hidden aria-labelledby="series-title">
+      <h2 id="series-title">Collections</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div>
+    </section>
+  <section class="collection downloads-list" aria-labelledby="collection-title">
+    <div class="collection-heading"><h2 id="collection-title"><b id="list-label">Downloads</b> <span id="count">0</span></h2><p id="storage" class="hint"></p></div>
     <p id="connection" role="status"></p><div id="jobs" aria-busy="true"></div>
     <button id="load-more" class="secondary" type="button" hidden>Show more history</button>
     <div id="empty" hidden><div class="empty-icon">↘</div><h3>No downloads yet.</h3><p>Open Download to save a video or audio link.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
@@ -72,7 +76,7 @@
   </section>
   <details class="help series-composer" id="series-import">
     <summary>Download several links or a series</summary>
-    <div class="episode-step-heading"><p class="hint">Review the links and their order before adding them to your queue.</p><button id="back-to-search" type="button" class="secondary" hidden>Back to Anime</button></div>
+    <div class="episode-step-heading"><p class="hint">These downloads will appear together as one collection in Library.</p><button id="back-to-search" type="button" class="secondary" hidden>Back to Anime</button></div>
     <details id="series-link-options" open><summary>Paste links or find episodes</summary>
     <p>Paste one media page per line, or find episode links on a series page. Up to 500 items per group; downloads run one at a time.</p>
     <label for="series-page">Series / episode-list page</label>
@@ -87,7 +91,7 @@
     </details>
     <p id="series-status" role="status" aria-live="polite"></p>
     <div id="series-preview" hidden>
-      <label for="series-name">Group or series name</label><input id="series-name" maxlength="160" placeholder="My collection">
+      <label for="series-name">Collection name</label><input id="series-name" maxlength="160" placeholder="My collection">
       <div class="series-range"><button id="select-episodes" type="button">Select all</button><button id="clear-episodes" type="button">Clear selection</button>
         <label>From row <input id="episode-from" type="number" min="1" value="1"></label><label>To <input id="episode-to" type="number" min="1" value="12"></label><button id="range-episodes" type="button">Select range</button></div>
       <p id="episode-count" role="status"></p><div id="episode-list"></div>
@@ -121,6 +125,18 @@
 </main>
 <footer><span>MEDIA HUB</span><span>On your device. At your pace.</span></footer>
 </div>
+<dialog id="continuous-dialog" aria-labelledby="continuous-title">
+  <div class="player-heading"><h2 id="continuous-title">Continuous video</h2><button class="secondary" id="close-continuous">Close</button></div>
+  <p>Choose consecutive videos to play as one MP4. Open it in VLC and select your Chromecast once.</p>
+  <form id="continuous-form">
+    <label for="continuous-first">Start with</label><select id="continuous-first"></select>
+    <label for="continuous-last">Finish with</label><select id="continuous-last"></select>
+    <p id="continuous-size"></p>
+    <p class="hint">The temporary copy uses the original quality. Matching video, audio and subtitle tracks are required. Chromecast may not display selectable subtitles.</p>
+    <p id="continuous-error" role="alert"></p>
+    <button class="primary" type="submit">Prepare video</button>
+  </form>
+</dialog>
 <dialog id="player-dialog" aria-labelledby="player-title"><div class="player-heading"><h2 id="player-title">Preview</h2><button id="close-player" class="secondary" autofocus>Close</button></div><div id="player-body"></div><p id="player-message" role="status"></p></dialog>
 <dialog id="diagnostics-dialog" aria-labelledby="diagnostics-title">
   <div class="player-heading"><h2 id="diagnostics-title">Download diagnostics</h2><button id="close-diagnostics" class="secondary" autofocus>Close</button></div>

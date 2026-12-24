@@ -2,7 +2,7 @@
 import re
 from xml.etree import ElementTree as ET
 
-from flask import abort, render_template, request, url_for
+from flask import abort, current_app, render_template, request, url_for
 from .subtitle_status import subtitle_metadata
 
 
@@ -35,7 +35,19 @@ def install_vlc(app, store):
         if not group:
             abort(404)
         jobs = store.batch_jobs(ident)
-        return group['name'], jobs, [job for job in jobs if ready_path(store, job)]
+        start = request.args.get('start')
+        if start is None:
+            return group['name'], jobs, [job for job in jobs if ready_path(store, job)]
+        index = next((i for i, job in enumerate(jobs) if job['id'] == start), None)
+        if index is None:
+            abort(404)
+        # A specific starting point should never jump over an unfinished item.
+        playable = []
+        for job in jobs[index:]:
+            if not ready_path(store, job):
+                break
+            playable.append(job)
+        return group['name'], jobs[index:], playable
 
     @app.get('/api/series/<ident>/playlist.xspf')
     def vlc_playlist(ident):
@@ -60,6 +72,8 @@ def install_vlc(app, store):
         if not re.fullmatch(r'[a-f0-9]{32}', ident):
             abort(404)
         audio = False
+        start = None
+        collection = ''
         subtitles = subtitle_metadata({})
         if kind == 'jobs':
             job = store.get(ident)
@@ -74,9 +88,23 @@ def install_vlc(app, store):
         elif kind == 'series':
             title, jobs, playable = series(ident)
             ready, total = len(playable), len(jobs)
-            media_url = url_for('vlc_playlist', ident=ident, _external=True)
-            save_url = url_for('vlc_playlist', ident=ident, download=1)
+            start = request.args.get('start')
+            audio = bool(jobs and jobs[0]['kind'] == 'audio')
+            collection = ident
+            if start:
+                title += ' · ' + jobs[0]['episode_label']
+            media_url = url_for('vlc_playlist', ident=ident, start=start, _external=True)
+            save_url = url_for('vlc_playlist', ident=ident, start=start, download=1)
+        elif kind == 'continuous':
+            cast = current_app.extensions['cast'].status()
+            if not cast or cast['id'] != ident or cast['state'] != 'ready':
+                abort(404)
+            ready = total = cast['count']
+            collection = cast['collection']
+            title = cast['first'] + ' – ' + cast['last']
+            media_url = url_for('continuous_file', key=ident, _external=True)
+            save_url = None
         else:
             abort(404)
         return render_template('vlc.html', kind=kind, ident=ident, title=title, ready=ready,
-                               total=total, audio=audio, media_url=media_url, save_url=save_url, **subtitles)
+                               total=total, audio=audio, start=start, collection=collection, media_url=media_url, save_url=save_url, **subtitles)

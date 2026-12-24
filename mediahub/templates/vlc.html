@@ -5,16 +5,19 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
   <script defer src="{{ url_for('static', filename='vlc.js') }}"></script>
 </head><body><div class="shell">
-<header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><a class="back" href="/#collection-title">← Collection</a></header>
-<main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
+<header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><a class="back" href="/#library{% if collection %}/{{ collection }}{% endif %}">← Library</a></header>
+<main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-start="{{ start or '' }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
   <p class="eyebrow">WATCH IN YOUR PLAYER</p><h1 id="vlc-title">{{ title }}</h1>
   {% if ready %}
-  {% if kind == 'series' %}<p>{{ ready }} of {{ total }} items ready, in your queue order. Open this playlist again after more items finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
-  <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a><a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a></div>
+  {% if kind == 'continuous' %}<p>{{ ready }} items in one temporary video. Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
+  {% elif start %}<p>{{ ready }} consecutive items ready from here. Playback stops before the first missing or unfinished download.</p>
+  {% elif kind == 'series' %}<p>{{ ready }} of {{ total }} items ready, in your queue order. Open this playlist again after more items finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
+  <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a>{% if save_url %}<a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a>{% endif %}</div>
   <p>Install VLC on this device, then tap <strong>Open in VLC</strong>. If the browser cannot open it, copy the link below into VLC’s <strong>New stream / Open network stream</strong>.</p>
   <label for="vlc-url">Local playback link</label><input id="vlc-url" type="url" value="{{ media_url }}" readonly>
   <button id="vlc-copy" class="secondary" type="button">Copy playback link</button><p id="vlc-status" role="status"></p>
-  <p class="hint">Keep Termux and Media Hub running while watching. This link works on this device. For playback after stopping Media Hub, use Save file and open the saved file in VLC. A saved playlist still needs Media Hub running.</p>
+  {% if kind == 'series' %}<p>In VLC, tap Cast and select your Chromecast. Turn off shuffle and repeat-one. If casting stops between items, open the collection in Media Hub and choose <strong>Continuous video</strong>.</p>{% endif %}
+  {% if kind != 'continuous' %}<p class="hint">Keep Termux and Media Hub running while watching. This link works on this device. For playback after stopping Media Hub, use Save file and open the saved file in VLC. A saved playlist still needs Media Hub running.</p>{% endif %}
   {% if not audio %}
   <section id="vlc-subtitles" aria-labelledby="vlc-subtitle-title">
     <h2 id="vlc-subtitle-title">Subtitles</h2>
@@ -27,6 +30,7 @@
       {% elif subtitle_state == 'partial' %}<p>Subtitles partly saved{% if language_labels %}: {{ language_labels }}{% endif %}. Some available tracks could not be saved. Open this download’s Diagnostics in Library for details.</p>
       {% elif subtitle_state == 'unavailable' %}<p>Subtitles could not be saved. The video is ready, but the available subtitle tracks could not be saved. Open this download’s Diagnostics in Library for details.</p>
       {% else %}<p>Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.</p>{% endif %}
+    {% elif kind == 'continuous' %}<p>Matching subtitle tracks stay in the MP4. Your Chromecast may not show selectable subtitles.</p>
     {% else %}<p>Each video keeps its own saved subtitle tracks. Check an item’s subtitle status in Library; availability can differ across this playlist.</p>{% endif %}
     <p>For tracks included in the file, open VLC’s subtitle menu and choose the language you want. Media Hub includes supported text subtitles in new MP4 downloads when they can be saved.</p>
     <p class="hint">Sub/Dub describes the source version. A Sub label does not guarantee a separate subtitle track was saved. Subtitles already drawn into the picture cannot be switched off or changed as a track.</p>

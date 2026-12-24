@@ -57,7 +57,8 @@ def test_library_filters_keyboard_navigation_and_failure_details(anime_ui):
     ready, _ = saved(store, jobs[0], title='Episode 1')
     store.update(jobs[1]['id'], status='failed', error='The player response was not a valid playlist. ' + 'Diagnostic detail. ' * 30)
     driver.call('/url', {'url':url+'#library'})
-    wait(driver, 'document.querySelectorAll("#jobs article").length===5')
+    wait(driver, 'document.querySelectorAll("#series-groups article").length===1')
+    assert driver.script('return document.querySelectorAll("#jobs article").length') == 0
     assert driver.script('return document.querySelector("#tab-library").getAttribute("aria-selected")') == 'true'
     assert driver.script('return document.querySelector("#library-ready").textContent') == '1'
     assert driver.script('return document.querySelector("#library-failed").textContent') == '1'

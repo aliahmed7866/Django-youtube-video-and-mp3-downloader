@@ -1,0 +1,218 @@
+import json
+import shutil
+import subprocess
+import time
+from xml.etree import ElementTree as ET
+
+import pytest
+
+from mediahub.app import create_app
+from mediahub.cast import clean_abandoned
+from mediahub.store import Store
+from test_series import client, create
+from test_vlc import saved
+from test_anime import anime_ui
+
+
+def test_collections_survive_restart_and_do_not_crowd_out_individual_downloads(client):
+    http, headers, store = client
+    one, _ = saved(store)
+    group, _ = create(client)
+    jobs = store.batch_jobs(group)
+    saved(store, jobs[0])
+    saved(store, jobs[2])
+    url = f'/api/series/{group}/watched'
+    assert http.post(url, json={'id': jobs[0]['id'], 'watched': True}).status_code == 403
+    for job in [one, jobs[1]]:
+        assert http.post(url, headers=headers, json={'id': job['id'], 'watched': True}).status_code in (404, 409)
+    assert http.post(url, headers=headers, json={'id': jobs[2]['id'], 'watched': True, 'through': True}).json['updated'] == 2
+    assert [job['watched'] for job in Store(store.root).batch_jobs(group)] == [1, 0, 1]
+    summary = http.get('/api/jobs?limit=1&singles=1').json
+    assert [j['id'] for j in summary['jobs']] == [one['id']]
+    assert summary['series'][0]['watched'] == 2 and summary['total'] == 4
+    assert http.post(url, headers=headers, json={'id': jobs[0]['id'], 'watched': False}).status_code == 200
+    assert store.batches()[0]['watched'] == 1
+
+
+def test_no_active_or_unconfirmed_bulk_deletion_and_no_empty_collection(client):
+    http, headers, store = client
+    group, _ = create(client)
+    jobs = store.batch_jobs(group)
+    other, other_path = saved(store)
+    keys = [job['id'] for job in jobs]
+    _, first_path = saved(store, jobs[0])
+    _, second_path = saved(store, jobs[1])
+    url = f'/api/series/{group}'
+    all_files = {'scope':'all', 'ids':keys}
+    assert http.delete(url, json=all_files).status_code == 403
+    assert http.delete(url, headers=headers, json={}).status_code == 400
+    assert http.delete(url, headers=headers, json=all_files).status_code == 409
+    assert http.post(url+'/watched', headers=headers, json={'id':keys[0], 'watched':True}).status_code == 200
+    assert http.delete(url, headers=headers, json={'scope':'watched', 'ids':keys[:2]}).status_code == 409
+    assert first_path.exists() and second_path.exists()
+    assert http.delete(url, headers=headers, json={'scope':'watched', 'ids':keys[:1]}).json == {'removed':1}
+    assert not first_path.parent.exists() and second_path.exists()
+    assert http.delete(url, headers=headers, json=all_files).status_code == 409
+    http.post(url+'/cancel', headers=headers)
+    assert http.delete(url, headers=headers, json={'scope':'all','ids':[keys[1],other['id']]}).status_code == 409
+    assert http.delete(url, headers=headers, json={'scope':'all','ids':keys[1:]}).json == {'removed':2}
+    assert not second_path.parent.exists() and store.batches() == []
+    assert other_path.is_file() and store.get(other['id'])
+    assert http.delete(url, headers=headers, json=all_files).status_code == 404
+
+
+def test_remove_last_single_item_and_retry_failed_cleanup(client, monkeypatch):
+    http, headers, store = client
+    group, _ = create(client, count=1)
+    job, path = saved(store, store.batch_jobs(group)[0])
+    with monkeypatch.context() as patch:
+        def fail(*args, **kwargs):
+            raise PermissionError()
+        patch.setattr('mediahub.collections.shutil.rmtree', fail)
+        result = http.delete('/api/jobs/' + job['id'], headers=headers)
+        assert result.status_code == 500 and path.exists() and store.batches() == []
+    create_app(store.root)
+    assert not path.exists()
+    with store.connect() as db:
+        assert not db.execute('SELECT * FROM pending_removals').fetchall()
+        assert not db.execute('SELECT * FROM batches').fetchall()
+
+
+def test_start_playlist_stops_at_gap_and_validates_membership(client):
+    http, _, store = client
+    group, _ = create(client, count=5)
+    jobs = store.batch_jobs(group)
+    for index in (0, 1, 2, 4):
+        saved(store, jobs[index])
+    base = f'/api/series/{group}/playlist.xspf?start='
+    start = jobs[1]['id']
+    playlist = ET.fromstring(http.get(base + start).data)
+    assert [t.text for t in playlist.findall('.//{*}track/{*}title')] == ['Episode 2','Episode 3']
+    page = http.get(f'/vlc/series/{group}?start={start}').text
+    assert f'playlist.xspf?start={start}' in page and '2 consecutive' in page
+    assert http.get(base + jobs[3]['id']).status_code == 409
+    assert http.get(base + saved(store)[0]['id']).status_code == 404
+
+
+def test_continuous_range_validation(client, monkeypatch):
+    http, headers, store = client
+    group, _ = create(client)
+    jobs = store.batch_jobs(group)
+    ids = [job['id'] for job in jobs]
+    for job in jobs[:2]:
+        saved(store, job)
+    url = f'/api/series/{group}/continuous'
+    assert http.post(url, json={'ids':ids[:2]}).status_code == 403
+    for selection in [[],ids[:1],ids[:2][::-1],ids[::2],ids,ids[:1]*2,[ids[0],saved(store)[0]['id']]]:
+        assert http.post(url, headers=headers,json={'ids':selection}).status_code == 409
+    from types import SimpleNamespace
+    monkeypatch.setattr('mediahub.cast.shutil.disk_usage', lambda _:SimpleNamespace(free=100))
+    assert http.post(url, headers=headers,json={'ids':ids[:2]}).status_code == 409
+    assert not list(store.root.glob('.mediahub-cast-*'))
+
+
+def sample(store, job, color, size='96x64'):
+    _, path = saved(store, job)
+    caption = path.with_suffix('.srt')
+    caption.write_text(f"1\n00:00:00,050 --> 00:00:00,600\n{color}\n")
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c={color}:s={size}:r=24:d=1',
+                    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=1', '-i', str(caption),
+                    '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng',
+                    str(path)], check=True)
+    return path
+
+
+def wait_copy(http):
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        state = http.get('/api/jobs').json['cast']
+        if state['state'] != 'preparing':
+            return state
+        time.sleep(.05)
+    pytest.fail('Continuous MP4 preparation timed out')
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg') or not shutil.which('ffprobe'), reason='FFmpeg required')
+def test_one_seekable_video_with_chapters_and_timed_subtitles(client, tmp_path):
+    http, headers, store = client
+    ident, _ = create(client, count=3)
+    jobs = store.batch_jobs(ident)
+    paths = [sample(store, jobs[i], color) for i,color in enumerate(('red','blue'))]
+    sample(store, jobs[2], 'green', '128x64')
+    url = f'/api/series/{ident}/continuous'
+    selection = {'ids':[j['id'] for j in jobs[:2]]}
+    result = http.post(url,headers=headers,json=selection)
+    assert result.status_code == 202
+    assert http.post(url,headers=headers,json=selection).status_code == 409
+    state = wait_copy(http)
+    assert state['state'] == 'ready', state
+    key = state['id']
+    video = f'/api/continuous/{key}.mp4'
+    vlc = http.application.test_client()
+    assert vlc.head(video).mimetype == 'video/mp4'
+    assert video in vlc.get('/vlc/continuous/'+key).text
+    data = vlc.get(video).data
+    chunk = vlc.get(video, headers={'Range':'bytes=4-19'})
+    assert chunk.status_code == 206 and chunk.data == data[4:20]
+    copy = tmp_path/'verify.mp4'
+    copy.write_bytes(data)
+    info = json.loads(subprocess.check_output(['ffprobe','-v','error','-show_chapters','-show_streams','-show_format','-of','json',str(copy)]))
+    assert len(info['chapters']) == 2 and abs(float(info['format']['duration'])-2) < .1
+    assert [s['codec_name'] for s in info['streams'][:3]] == ['h264','aac','mov_text']
+    text = subprocess.check_output(['ffmpeg','-v','error','-i',str(copy),'-map','0:s','-f','srt','-']).decode()
+    assert text.index('red') < text.index('blue') and '00:00:01,' in text
+    frames = subprocess.check_output(['ffmpeg','-v','error','-i',str(copy),'-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-'])
+    assert frames[0] > 200 and frames[-1] > 200
+    assert http.delete('/api/jobs/'+jobs[0]['id'],headers=headers).status_code == 204
+    assert vlc.get(video).status_code == 404 and paths[1].is_file()
+    assert not list(store.root.glob('.mediahub-cast-*'))
+    assert http.post(url,headers=headers,json={'ids':[j['id'] for j in jobs[1:]]}).status_code == 202
+    failure = wait_copy(http)
+    assert failure['state'] == 'failed' and 'playlist' in failure['error']
+    assert http.delete('/api/continuous/'+failure['id'],headers=headers).status_code == 204
+    assert not list(store.root.glob('.mediahub-cast-*'))
+
+
+def test_clean_abandoned_is_scoped(tmp_path):
+    leftover = tmp_path/('.mediahub-cast-' + 'a'*32)
+    leftover.mkdir()
+    keep = tmp_path/'.mediahub-cast-keep'
+    keep.mkdir()
+    (leftover/'part0.mp4').symlink_to(keep)
+    clean_abandoned(tmp_path)
+    assert not leftover.exists() and keep.is_dir()
+
+
+def test_mobile_collection_watch_continue_and_confirm_delete(anime_ui):
+    driver, url, store = anime_ui
+    from test_anime_ui import wait
+    from test_vlc import batch
+    group, jobs = batch(store)
+    for job in jobs[:3]:
+        saved(store, job)
+    saved(store, title='Separate item')
+    store.batch_action(group, 'cancel')
+    driver.cdp('Emulation.setDeviceMetricsOverride', width=360, height=800, deviceScaleFactor=1, mobile=True)
+    driver.call('/url', {'url':url+'#library'})
+    wait(driver, 'document.querySelector(".series-card button")')
+    assert driver.script('return document.querySelectorAll("#jobs .job").length') == 1
+    driver.script('document.querySelector(".series-card button").click()')
+    wait(driver, 'document.querySelectorAll("#jobs .job").length===5')
+    assert driver.script('return location.hash') == '#library/'+group
+    driver.script("document.querySelector('.job button[data-focus-key$=\":watched\"]').click()")
+    wait(driver, 'document.querySelector(".watched")')
+    assert jobs[1]['id'] in driver.script('return document.querySelector(".series-card .actions a").href')
+    driver.script('document.querySelector(".series-card .actions button").click()')
+    wait(driver, 'document.querySelector("#continuous-dialog").open')
+    assert driver.script('return document.querySelector("#continuous-first").value') == '1'
+    assert driver.script('return document.querySelector("#continuous-last").value') == '2'
+    driver.script('document.querySelector("#close-continuous").click();document.querySelector(".series-management").open=true')
+    assert driver.script('return document.documentElement.scrollWidth<=innerWidth')
+    driver.script('window.confirm=()=>false; document.querySelector(".series-management .danger").click()')
+    assert len(store.batch_jobs(group)) == 5
+    driver.script('window.confirm=()=>true; document.querySelector(".series-management .danger").click()')
+    wait(driver, 'document.querySelectorAll("#jobs .job").length===4')
+    assert store.get(jobs[0]['id']) is None and store.get(jobs[1]['id'])
+    driver.script('document.querySelector(".series-management .danger").click()')
+    wait(driver, '!document.querySelector(".series-card") && document.querySelectorAll("#jobs .job").length===1')
+    assert store.list()[0]['title'] == 'Separate item'

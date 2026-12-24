@@ -10,11 +10,12 @@ def init_series(db, columns):
         id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL,
         paused INTEGER NOT NULL DEFAULT 0, token TEXT UNIQUE, fingerprint TEXT NOT NULL)''')
     for name, definition in (
-            ('batch_id', "TEXT NOT NULL DEFAULT ''"), ('position', 'INTEGER NOT NULL DEFAULT 0'),
+            ('watched', 'INTEGER NOT NULL DEFAULT 0'), ('batch_id', "TEXT NOT NULL DEFAULT ''"), ('position', 'INTEGER NOT NULL DEFAULT 0'),
             ('episode_label', "TEXT NOT NULL DEFAULT ''"), ('backups', "TEXT NOT NULL DEFAULT '[]'"),
             ('active_url', "TEXT NOT NULL DEFAULT ''")):
         if name not in columns:
             db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+    db.execute('CREATE TABLE IF NOT EXISTS pending_removals (id TEXT PRIMARY KEY)')
     db.execute('CREATE INDEX IF NOT EXISTS jobs_batch ON jobs(batch_id, position)')
     db.execute('CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, created)')
     db.execute('''CREATE TABLE IF NOT EXISTS sources (
@@ -31,11 +32,14 @@ class SeriesStore:
 
     def batches(self):
         with self.connect() as db:
-            return [dict(row) for row in db.execute('''SELECT b.*, count(j.id) total,
+            return [dict(row) for row in db.execute('''SELECT b.id, b.name, b.created, b.paused, count(j.id) total,
+                min(j.kind) kind, sum(j.watched AND j.status='complete') watched,
+                (SELECT n.id FROM jobs n WHERE n.batch_id=b.id AND n.status='complete'
+                 AND n.watched=0 ORDER BY n.position LIMIT 1) next_id,
                 coalesce(sum(j.status='complete'),0) complete, coalesce(sum(j.status='failed'),0) failed,
                 coalesce(sum(j.status='queued'),0) queued, coalesce(sum(j.status='cancelled'),0) cancelled,
                 coalesce(sum(j.status IN ('downloading','processing','cancelling')),0) active
-                FROM batches b LEFT JOIN jobs j ON j.batch_id=b.id GROUP BY b.id ORDER BY b.created DESC''')]
+                FROM batches b JOIN jobs j ON j.batch_id=b.id GROUP BY b.id ORDER BY b.created DESC''')]
 
     def batch_jobs(self, ident):
         with self.connect() as db:
