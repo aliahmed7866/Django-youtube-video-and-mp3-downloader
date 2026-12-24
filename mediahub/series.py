@@ -14,6 +14,7 @@ from flask import abort, jsonify, request, Response
 from werkzeug.utils import secure_filename
 
 from .diagnostics import STAGES, stop_process
+from .collections import collection_items
 
 MAX_EPISODES = 500
 
@@ -202,7 +203,7 @@ def install_series(app, store, validate):
 
     @app.get('/api/series/<ident>/jobs')
     def episodes(ident):
-        return jsonify(jobs=[{**job, 'stage_label':STAGES.get(job['stage'],'')} for job in store.batch_jobs(ident)])
+        return jsonify(jobs=[{**job, 'stage_label':STAGES.get(job['stage'],'')} for job in collection_items(store, ident)])
 
     @app.get('/api/series/<ident>/archive')
     def archive(ident):

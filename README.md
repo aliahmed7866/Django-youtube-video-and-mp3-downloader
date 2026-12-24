@@ -24,17 +24,54 @@ The installer preserves existing registry entries and backs up the registry befo
 Media Hub starts on **Download** by default and remembers the section you choose. **Download videos & audio** accepts a single page or
 media link. Choose the format and quality, then add it to the queue. **More download options** includes
 browser playback; **Download several links or a series** opens the optional batch review.
-**Library** holds your videos, audio and saved groups, with counts for ready, active and failed
-jobs. Filter the list by video or audio; platform filters are under **More filters**. **Anime** has its own **Anime search** for finding shows and choosing a source and Sub/Dub
+**Library** shows one collection per batch, followed by individual downloads. Search by collection
+name or file, or choose **Filters** to browse by status, format or platform. **Anime** has its own **Anime search** for finding shows and choosing a source and Sub/Dub
 version. Search results stay available when you move between views; selecting a show opens
 episode review, and queuing it takes you to Library. **Video editor** opens the local clip editor.
 Ready downloads put **Open in VLC** first. Failed downloads put **Retry** and **Diagnostics**
-first, with file management and other actions under **Details** or **Manage group**.
+first, with file management and other actions under **Details** or **Manage collection**.
+
+### Watch and clear a collection
+
+Open **Library → Open collection** to see the items in queue order. Existing batches appear
+automatically. **Mark watched** saves your place on this device. **Details → Mark watched
+through here** marks saved items up to that point. **Undo watched** corrects an individual
+item. Audio uses **Mark played**. VLC playback does not update these marks.
+
+Under **Manage collection**, **Delete watched** removes the marked items. **Delete collection**
+removes everything in the collection, including failed items and logs. The confirmation covers
+the entire selection, including items hidden by filters. Cancel remaining downloads and let
+them stop before deleting the whole collection. Deleting the last item removes the card.
+Copies you saved separately and other collections stay in place.
+
+### Cast consecutive videos with VLC
+
+1. In a collection with at least two consecutive saved videos, choose **Continuous video**.
+2. Pick the first and last items, check temporary space and tap **Prepare video**.
+3. Tap **Open in VLC** on the prepared copy. In VLC on the same phone, tap Cast and choose
+   your Chromecast. Keep Termux, Media Hub and VLC running. Skip to just before the first
+   chapter ends to check the transition on your TV.
+4. When finished, tap **Clear temporary copy**. The original downloads stay available.
+
+VLC receives one seekable MP4 with a chapter per item. There is no new VLC launch or Cast
+request at each chapter. The phone runs the Cast session. Media Hub stays on loopback.
+Only selected, finished items are included. Preparing another selection requires clearing
+the previous copy. Removing any included item also clears its temporary copy.
+
+FFmpeg copies matching H.264 MP4 video, AAC audio if present, and embedded MP4 text
+subtitles. Different dimensions, stream layouts, time bases or languages can prevent a join.
+Chromecast may not display selectable subtitles. Use the playlist below if formats differ or
+space is limited. Preparation checks for the selected files' size plus 5% and 256 MiB free.
+The copy expires after the running time plus 12 hours, or when Media Hub stops. An interrupted
+shutdown leaves cleanup for the next service start.
 
 ### Watch in VLC
 
 Install VLC for Android, then tap **Open in VLC** on a ready download or in its preview.
-For a saved group, **Play ready in VLC** opens an XSPF playlist in queue order.
+**Play ready in VLC** opens an XSPF playlist of all ready items in queue order.
+**Continue in VLC** starts at the first unwatched saved item. **Play from here in VLC** starts
+at the item you choose. Both stop at the next unfinished or missing file. To play one file,
+choose **Details → Only this item in VLC**. For playlist playback, disable shuffle and repeat-one.
 Only complete downloads whose files still exist are included. Reopen the playlist after more
 items finish; VLC does not automatically add later downloads to an already opened playlist.
 
@@ -115,7 +152,9 @@ The CLI uses `MEDIAHUB_DATA_DIR` when set, otherwise the default data folder. Ad
 
 Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Each job saves at most one video.
 
-Library initially includes 200 jobs with active downloads always first; Show more history expands this up to 5,000 jobs. Counts cover all stored jobs; search and filters apply to the loaded history. A group view includes every item in that group. Queued work is processed oldest first, one download at a time. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
+Library lists all collections and up to 200 individual downloads, with active jobs first.
+Search and filters include grouped files from the loaded history. **Show more history**
+expands the limit to 5,000. Opening a collection includes every item in it. Queued work is processed oldest first, one download at a time. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
 
 Pause queue stops upcoming downloads while allowing the current download to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
 
@@ -159,10 +198,10 @@ cd ~/Django-youtube-video-and-mp3-downloader && bash termux/update.sh
 Refresh Media Hub, open **Download**, then expand **Download several links or a series**.
 
 1. Paste one public video page per line and choose **Review links**, or paste a public series/episode-list page and choose **Find episodes**. Discovery reads links on the current page in a fresh Chromium session; it does not start downloads.
-2. Name the group; for a series, include season and language. Review the items and select all, individual entries, or a range of row numbers. Discovered numbered links are sorted numerically; pasted links keep your order.
+2. Name the collection, and for a series, include season and language. Review the items and select all, individual entries, or a range of row numbers. Discovered numbered links are sorted numerically; pasted links keep your order.
 3. Add up to two backup pages per item if desired. Each must be the same video, including the same episode, season and language for a series. You can also paste lines as `Episode 1 | primary URL | backup URL | second backup URL`.
 4. Choose MP4/MP3 and quality beside the review. General link groups start in Auto mode; enable browser playback when the page needs its player. Selecting a show in Anime enables browser playback for its episodes. Choose **Queue selected items**.
-5. In **Library**, choose **View items** to see the full group in order, or **Play ready in VLC** to open completed items. **Manage group** contains pause/resume, retry failed/cancelled items, cancel remaining work and save completed items together as a ZIP. ZIP names begin with an order number and item label; the archive streams without creating a second copy on the server.
+5. In **Library**, choose **Open collection** to see the items in order, or **Play ready in VLC** to open completed items. **Manage collection** contains pause/resume, retry failed/cancelled items, cancel remaining work and save completed items together as a ZIP. ZIP names begin with an order number and item label; the archive streams without creating a second copy on the server.
 
 A failed item does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled item replaces its page and requeues it in the same group position. Pause affects upcoming items; the current download finishes. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same video.
 

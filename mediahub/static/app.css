@@ -31,3 +31,68 @@
 .editor-intro{padding:32px 0 24px}.editor-intro h1{font-size:clamp(32px,4.5vw,42px);letter-spacing:-1px;line-height:1.2}
 
 .downloads-list .toolbar{flex-wrap:wrap}.library-filter-details{flex-basis:100%;font-size:12px;color:var(--muted)}.library-filter-details>summary{cursor:pointer;min-height:28px;padding:4px 0}.library-filter-details select{margin-top:8px;min-height:40px;padding:8px}
+
+/* The overview shows one card per batch. Opening it replaces the overview. */
+#list-label { font-weight: 650 }
+#series-action-status:empty { display:none }
+#series-groups { align-items:start }
+.series-card { padding:18px; background:linear-gradient(135deg,#1d312e,#142122 75%); border-color:#38504a }
+.collection-meta { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px }
+.collection-meta span:first-child { text-transform:uppercase; font-size:10px; font-weight:650; letter-spacing:1.6px; color:var(--accent) }
+.series-card h3 { margin:12px 0 16px; font-weight:650; font-size:20px }
+.series-card progress { display:block; width:100%; height:5px; border:none; border-radius:8px; overflow:hidden; background:#344842; accent-color:var(--accent) }
+.series-card progress::-webkit-progress-bar { background:#344842 }
+.series-card progress::-webkit-progress-value { background:var(--accent); border-radius:8px }
+.series-card p { font-size:12px; line-height:1.5; overflow-wrap:anywhere }
+.series-card .actions a, #continuous-status .actions a { display:inline-flex;align-items:center;justify-content:center }
+.series-card .actions>* { font-size:12px; text-align:center }
+.series-card>.actions { flex-wrap:wrap }
+.series-card>.actions>.play-action { flex:1 1 auto }
+.series-card .actions .danger { color:#ffb7a4; background:#422e2a }
+.series-management>summary { padding-block:6px; min-height:36px; font-size:13px }
+.inside-collection #series-groups { grid-template-columns:minmax(0,1fr) }
+.inside-collection #series-section { padding-top:0 }
+.inside-collection #series-filter { padding-top:16px; margin:0 }
+.inside-collection .series-card h3 { font-family:Georgia,serif; font-weight:400; font-size:clamp(24px,5vw,34px) }
+.inside-collection .series-card>.actions>* { flex:1 1 130px }
+.inside-collection .series-card .next-item { color:var(--accent) }
+.inside-collection .job-icon { font-size:13px; font-weight:650; font-variant-numeric:tabular-nums }
+.inside-collection .job .source-badge { font-size:11px }
+.inside-collection .job.watched .job-icon { color:#192619; background:var(--accent) }
+.inside-collection .job.watched h3 { color:var(--muted) }
+.episode-label { display:block; text-align:left; background:none; padding:5px 0; overflow-wrap:anywhere }
+#continuous-status { border:1px solid #648264; background:#1f322b; border-radius:14px; margin-top:16px; padding:16px; scroll-margin-top:92px }
+#continuous-status h3 { margin:0; overflow-wrap:anywhere }
+#continuous-status p, #continuous-dialog p { color:#c6d6cb; font-size:13px; line-height:1.6 }
+#continuous-status .actions { justify-content:flex-start }
+#continuous-status .actions>* { min-height:44px }
+#continuous-status a:not(.play-action) { color:var(--accent); background:transparent }
+#continuous-dialog { max-width:440px }
+#continuous-form select { width:100%;display:block;margin:6px 0 14px;font-size:14px }
+#continuous-form .primary { width:100% }
+#continuous-form #continuous-error { color:#ffb7a4 }
+@media(max-width:650px) {
+  .series-card>.actions>* { flex:1 1 auto; padding:10px 9px }
+  .series-card>.actions>.play-action { flex-basis:auto }
+  .series-card { padding:15px }
+  .job .actions>* { min-height:44px }
+}
+.library-search { display:flex; gap:8px; margin-top:16px }
+.library-search input[type=search] { flex:1; min-width:0; width:auto; font-size:13px; min-height:44px }
+#library-toggle[aria-expanded=true] { color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent) }
+#library-options { align-items:center; margin:12px 0; gap:10px; flex-wrap:wrap }
+#library-options .library-filter-details { flex-basis:auto }
+#library-options .search-tools { width:auto }
+#library-options .library-filter-details summary { padding:8px 0 }
+#library-options .library-filter-details[open] { width:100% }
+#library-options .library-filter-details select { width:100% }
+.inside-collection .downloads-list { padding-top:20px }
+.inside-collection .job { padding:16px 0 }
+.inside-collection .job-more { margin-top:0 }
+.inside-collection .job-more summary { min-height:28px; padding:5px 0 }
+.inside-collection .job p { margin:3px 0 }
+.inside-collection .job h3 { margin:0 0 4px }
+.inside-collection .job .source-badge { margin-bottom:4px }
+.inside-collection .job>.actions { row-gap:4px }
+#series-filter button { min-height:44px }
+#view-library { scroll-margin-top:80px }

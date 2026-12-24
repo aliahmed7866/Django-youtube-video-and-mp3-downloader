@@ -149,9 +149,13 @@ def test_mobile_vlc_links_preview_and_fallback(anime_ui):
         while not driver.script('return '+expression):
             assert time.monotonic()<deadline, expression
             time.sleep(.05)
+    wait('document.querySelector("#series-groups .series-card button")')
+    assert driver.script('return document.querySelectorAll("#jobs article").length') == 0
+    driver.script('document.querySelector("#series-groups .series-card button").click()')
     wait(r'document.querySelector("#jobs a[href^=\"intent:\"]")')
     links = driver.script(r'return [...document.querySelectorAll("a[href^=\"intent:\"]")].map(e=>e.getAttribute("href"))')
-    assert len(links) == 2
+    assert len(links) == 3
+    assert any(f'/playlist.xspf?start={job["id"]}#Intent;' in link for link in links)
     assert any('/playlist.xspf#Intent;' in link for link in links)
     assert any(f'/jobs/{job["id"]}/file?play=1#Intent;' in link for link in links)
     driver.script(r'document.querySelector("[data-focus-key$=\":play\"]").click()')
