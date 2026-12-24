@@ -1,0 +1,6 @@
+{% macro icon(name) -%}
+<svg class="icon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="/static/art/icons.svg#{{ name }}"/></svg>
+{%- endmacro %}
+{% macro brand() -%}
+<a class="brand" href="/"><img src="/static/art/mark.svg" alt="" width="38" height="38"><strong>Media Hub</strong></a>
+{%- endmacro %}

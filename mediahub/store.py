@@ -3,6 +3,7 @@ import time
 import uuid
 import json
 from contextlib import contextmanager
+from .organize import organize
 from .series_store import SeriesStore, init_series
 from .subtitle_status import job_record
 
@@ -85,6 +86,8 @@ class Store(SeriesStore):
             fields['subtitle_languages'] = json.dumps(fields['subtitle_languages'])
         with self.connect() as db:
             db.execute('UPDATE jobs SET ' + ','.join(k+'=?' for k in fields) + ' WHERE id=?', (*fields.values(), ident))
+            if fields.get('status') == 'complete':
+                organize(db, ident)
 
     def claim(self):
         with self.connect() as db:

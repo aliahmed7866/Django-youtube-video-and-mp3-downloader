@@ -1,42 +1,43 @@
 <!doctype html>
+{% from 'art.html' import brand, icon %}
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="csrf-token" content="{{ csrf }}"><meta name="theme-color" content="#10191b">
+  <meta name="csrf-token" content="{{ csrf }}"><meta name="theme-color" content="#0b111d">
   <meta name="description" content="Save videos and audio from public web pages for offline playback.">
   <title>Media Hub · Your offline collection</title>
-  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/static/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/static/art/mark.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <link rel="stylesheet" href="{{ url_for('static',filename='app.css') }}">
+  <link rel="stylesheet" href="/static/theme.css">
   <script defer src="{{ url_for('static',filename='vlc.js') }}"></script>
   <script defer src="{{ url_for('static',filename='app.js') }}"></script>
   <script defer src="{{ url_for('static',filename='series.js') }}"></script>
   <script defer src="{{ url_for('static',filename='anime.js') }}"></script>
 </head>
 <body><div class="shell">
-<header><a class="brand" href="/">m<span>↘</span> <strong>Media Hub</strong></a><div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">← Admin hub</a></div></header>
+<header>{{ brand() }}<div class="header-actions"><button id="install-app" class="secondary" hidden>Add to phone</button><a class="back" href="{{ admin_url }}">{{ icon('back') }}Admin hub</a></div></header>
 <main>
   <nav class="app-navigation" aria-label="Main navigation">
     <div class="app-tabs" role="tablist" aria-label="Media Hub sections">
-      <button id="tab-add" type="button" role="tab" aria-controls="view-add" aria-selected="true" data-view="add">Download</button>
-      <button id="tab-library" type="button" role="tab" aria-controls="view-library" aria-selected="false" tabindex="-1" data-view="library">Library <span id="library-tab-count" hidden></span></button>
-      <button id="tab-discover" type="button" role="tab" aria-controls="view-discover" aria-selected="false" tabindex="-1" data-view="discover">Anime</button>
+      <button id="tab-add" type="button" role="tab" aria-controls="view-add" aria-selected="true" data-view="add">{{ icon('download') }}Download</button>
+      <button id="tab-library" type="button" role="tab" aria-controls="view-library" aria-selected="false" tabindex="-1" data-view="library">{{ icon('library') }}Library <span id="library-tab-count" hidden></span></button>
+      <button id="tab-discover" type="button" role="tab" aria-controls="view-discover" aria-selected="false" tabindex="-1" data-view="discover">{{ icon('anime') }}Anime</button>
     </div>
-    <a class="editor-nav" href="/editor">Video editor <span aria-hidden="true">↗</span></a>
+    <a class="editor-nav" href="/editor">{{ icon('edit') }}Editor</a>
   </nav>
   <p id="app-connection" class="connection-notice" role="status" aria-live="polite"></p>
   <div id="view-discover" class="app-view" role="tabpanel" aria-labelledby="tab-discover" hidden>
-    <div class="intro"><h1>Anime search</h1><p class="subtitle">Find a show across your sources, choose Sub or Dub, then select episodes.</p><p class="hint">Sub/Dub describes the source version. Check the saved download’s subtitle status before watching.</p></div>
+    <div class="intro panorama express"><h1>Anime search</h1><p class="subtitle">Find a show and choose your episodes.</p></div>
     {% include 'anime.html' %}
-    <details class="help" id="anime-compatibility"><summary>Anime source compatibility notes</summary>
-      <p>June–November 2026 reports discuss Miruro, AnimePahe, Animetsu, AniKoto and AllManga, with changing providers, verification and subtitle differences. Site names are research leads, not a claim that every episode downloads.</p>
-      <p>The browser handles nested players, Vidstack-style controls, exposed Play-button areas, labelled ads, transparent overlays and anonymous session cookies. Verification, login, payment and DRM stop that source. No saved account cookies are imported.</p>
-      <p>For Miruro, check its <a href="https://www.miruro.com/" target="_blank" rel="noopener noreferrer">official domain directory</a>. The current directory was checked on 30 November 2026.</p>
-      <p>Reports: <a href="https://www.reddit.com/r/animeapp/comments/1twr53e/whats_happening_now_with_animepahe_and_animetsu/" target="_blank" rel="noopener noreferrer">AnimePahe / Animetsu provider changes</a> · <a href="https://www.reddit.com/r/miruro/comments/1wbtanw/what_is_going_on_with_the_site_miruro/" target="_blank" rel="noopener noreferrer">Miruro server issues and alternatives</a>.</p>
+    <details class="help" id="anime-compatibility"><summary>Search and subtitle help</summary>
+      <p>If a site changes, open Search sources to edit its address. Chia Anime accepts a copied browse link. Use Source status to compare results with the site.</p>
+      <p>Sub and Dub counts describe a show. An episode may share one link for both versions. Check the audio and subtitles on a saved episode before downloading a season.</p>
+      <p>Search uses a fresh browser session. Sites that require sign-in, payment or verification may be unavailable.</p>
     </details>
   </div>
   <div id="view-library" class="app-view" role="tabpanel" aria-labelledby="tab-library" hidden>
-    <div class="view-heading"><div><h1>Library</h1><p class="subtitle">Your videos, audio and download queue.</p></div><button type="button" class="secondary" data-go-view="add">Add a link</button></div>
+    <div class="view-heading panorama beacon"><div><h1>Library</h1><p class="subtitle">Collections and saved files.</p></div><button type="button" class="secondary" data-go-view="add">Add a link</button></div>
     <div class="library-overview" aria-label="Library overview"><button type="button" data-library-filter="complete"><strong id="library-ready">0</strong><span>Ready to play</span></button><button type="button" data-library-filter="active"><strong id="library-active">0</strong><span>In the queue</span></button><button type="button" data-library-filter="failed"><strong id="library-failed">0</strong><span>Need attention</span></button></div>
     <p id="library-message" role="status" aria-live="polite"></p>
     <div id="series-filter" hidden><button id="all-downloads" class="secondary" type="button">← All collections</button></div>
@@ -51,21 +52,21 @@
     <div class="collection-heading"><h2 id="collection-title"><b id="list-label">Downloads</b> <span id="count">0</span></h2><p id="storage" class="hint"></p></div>
     <p id="connection" role="status"></p><div id="jobs" aria-busy="true"></div>
     <button id="load-more" class="secondary" type="button" hidden>Show more history</button>
-    <div id="empty" hidden><div class="empty-icon">↘</div><h3>No downloads yet.</h3><p>Open Download to save a video or audio link.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
+    <div id="empty" hidden><div class="empty-icon">{{ icon('folder') }}</div><h3>No downloads yet.</h3><p>Open Download to save a video or audio link.</p><button id="clear-filters" class="secondary" type="button" hidden>Clear filters</button></div>
   </section>
   </div>
   <div id="view-add" class="app-view" role="tabpanel" aria-labelledby="tab-add">
-    <div class="view-heading"><div><h1>Download videos &amp; audio</h1><p class="subtitle">Paste a public page or media link. Choose MP4 video or MP3 audio.</p></div></div>
+    <div class="view-heading panorama summit"><div><h1>Download</h1><p class="subtitle">Save video or audio for offline playback.</p></div></div>
   <section class="composer single-composer" aria-labelledby="new-title">
-    <div class="section-label"><h2 id="new-title">Download a link</h2></div>
+
     <form id="download-form">
-      <label for="url">Page link or shared text</label>
+      <label id="new-title" for="url">Media link</label>
       <div class="url-row"><input id="url" type="text" inputmode="url" maxlength="8000" placeholder="Paste a link…" value="{{ shared_url }}" required autocomplete="off" aria-describedby="link-help"><button type="button" class="secondary" id="paste">Paste</button></div>
-      <p id="link-help" class="hint">Paste the page where the media plays, or share it from your browser.</p>
+      <p id="link-help" class="hint">Use a public video page, direct link or shared text.</p>
       <div class="options">
         <fieldset><legend>Save as</legend><label class="choice"><input type="radio" name="kind" value="video" checked> Video <small>MP4</small></label><label class="choice"><input type="radio" name="kind" value="audio"> Audio <small>MP3</small></label></fieldset>
         <div class="quality"><label for="quality">Quality</label><select id="quality"><option value="360">360p · Small</option><option value="480">480p · Standard</option><option value="720" selected>720p · HD</option><option value="1080">1080p · Full HD</option></select></div>
-        <button class="primary" id="submit" type="submit">Add download</button>
+        <button class="primary" id="submit" type="submit">{{ icon('download') }}Add download</button>
       </div>
       <details id="download-options" class="download-options"><summary>More download options</summary>
       <label class="choice"><input id="browser-mode" type="checkbox" aria-describedby="browser-mode-help"> Use browser playback</label>
@@ -75,15 +76,15 @@
     <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>
   </section>
   <details class="help series-composer" id="series-import">
-    <summary>Download several links or a series</summary>
+    <summary>{{ icon('folder') }}Download several links or a series</summary>
     <div class="episode-step-heading"><p class="hint">These downloads will appear together as one collection in Library.</p><button id="back-to-search" type="button" class="secondary" hidden>Back to Anime</button></div>
     <details id="series-link-options" open><summary>Paste links or find episodes</summary>
-    <p>Paste one media page per line, or find episode links on a series page. Up to 500 items per group; downloads run one at a time.</p>
+    <p>Paste up to 500 links or find episodes on a series page. Downloads run one at a time.</p>
     <label for="series-page">Series / episode-list page</label>
     <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
     <details class="batch-extra-options"><summary>Language filter &amp; backup links</summary>
     <label for="series-language">Episode language (when labelled)</label><select id="series-language"><option value="all">All / review unlabelled</option><option value="sub">Explicitly labelled sub</option><option value="dub">Explicitly labelled dub</option></select>
-    <p class="hint">Optional line format: <code>Title | primary link | backup link | second backup</code>. Backups must be the same content and language. Saved or queued matches are skipped.</p>
+    <p class="hint">For backup links, use <code>Title | primary link | backup link | second backup</code>. Backups must be the same content and language. Saved or queued matches are skipped.</p>
     </details>
     <label for="series-text">Or paste several links</label>
     <textarea id="series-text" rows="4" maxlength="1900000" placeholder="https://site.example/video-1&#10;https://site.example/video-2"></textarea>

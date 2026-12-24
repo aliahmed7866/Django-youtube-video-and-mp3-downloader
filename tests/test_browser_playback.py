@@ -300,6 +300,13 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
+            elif path == '/browse':
+                body = b"""<div id="main-content"><section class="block_area">
+                <h2>Search results for: Demo</h2><form action="/wrong"><input type="search" name="keyword"></form>
+                <div class="flw-item"><div class="film-poster"><div class="tick-sub">12</div>
+                <div class="tick-dub">8</div><a class="film-poster-ahref" href="/watch/demo"></a></div>
+                <h3 class="film-name"><a href="/detail/demo">Demo</a></h3></div></section></div>"""
+                mime = 'text/html'
             elif path=='/anime-not-found':
                 self.send_response(404);self.end_headers();self.wfile.write(b'<main>Not Found</main>');return
             elif path in ('/anime-search','/anime-form','/anime-partial'):
@@ -563,6 +570,19 @@ def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_pat
     entries = json.loads(result.stdout)['entries']
     assert [entry['number'] for entry in entries] == [1,2,2.5,10]
     assert '/ad-landing' not in hits and not any(path.startswith('/ep-') for path in hits)
+
+
+def test_chia_source_browser_imports_cards_without_resubmitting_or_playing(player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable, '-m', 'mediahub.anime_probe',
+                             'https://media.example.org/browse?keyword=Demo', 'chia', 'Demo', str(tmp_path)],
+                            env=env, capture_output=True, text=True, timeout=35)
+    assert result.returncode == 0, result.stderr
+    item, = json.loads(result.stdout)['results']
+    assert item['counts'] == {'sub':12, 'dub':8}
+    assert item['url'].endswith('/detail/demo') and item['episodes_url'].endswith('/watch/demo')
+    assert not any(path.startswith(('/wrong','/watch/','/detail/')) for path in hits)
 
 
 @pytest.mark.parametrize('profile,path', [('wordpress','anime-search'),('allmanga','anime-search'),('generic','anime-form'),('allmanga','anime-partial'),('generic','anime-not-found')])

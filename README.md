@@ -21,15 +21,28 @@ The installer preserves existing registry entries and backs up the registry befo
 
 ## Everyday use
 
-Media Hub starts on **Download** by default and remembers the section you choose. **Download videos & audio** accepts a single page or
+Media Hub starts on **Download** by default and remembers the section you choose. **Media link** accepts a single page or
 media link. Choose the format and quality, then add it to the queue. **More download options** includes
 browser playback; **Download several links or a series** opens the optional batch review.
 **Library** shows one collection per batch, followed by individual downloads. Search by collection
 name or file, or choose **Filters** to browse by status, format or platform. **Anime** has its own **Anime search** for finding shows and choosing a source and Sub/Dub
 version. Search results stay available when you move between views; selecting a show opens
-episode review, and queuing it takes you to Library. **Video editor** opens the local clip editor.
+episode review, and queuing it takes you to Library. **Editor** opens the local clip editor.
 Ready downloads put **Open in VLC** first. Failed downloads put **Retry** and **Diagnostics**
 first, with file management and other actions under **Details** or **Manage collection**.
+
+### Automatic collections
+
+On startup Media Hub checks older completed singles across the entire Library. It checks new
+singles as they finish. Two distinct episode or part numbers with the same show, source site,
+season, media type and Sub/Dub label create a collection marked **Auto**. For example,
+`Seaside S01E10`, `Seaside Season 1 Episode 2` and `Seaside S01E01` appear in order 1, 2, 10.
+Titles, filenames and episode page addresses can supply the numbers. Existing named collections,
+unrecognised items and duplicate copies stay where they are. Automatic collections hold up to
+500 items. This only changes the Media Hub index. Saved file paths and watch marks are preserved.
+
+To split one, open **Manage collection → Ungroup and keep files**. Those downloads remain
+separate after a restart. This clears any temporary continuous video for that collection.
 
 ### Watch and clear a collection
 
@@ -160,14 +173,21 @@ Pause queue stops upcoming downloads while allowing the current download to fini
 
 ## Anime search
 
-Open **Anime** for the dedicated **Anime search**. Enter a title to search every enabled source,
-then filter by **Sub** or **Dub**. Results appear as each source finishes. Matching written titles
+Open **Anime**, enter a title and choose a **Source** or leave **All enabled sources** selected.
+Filter by **Sub** or **Dub**. Results appear as each source finishes. Matching written titles
 are grouped with separate source/language choices; different seasons and alternate names are
-not guessed to be the same show. Unlabelled results stay **Language unknown**.
+not guessed to be the same show. Unlabelled results stay **Unlabelled**.
 Sub/Dub labels describe the source version, not a guarantee that a separate subtitle track is
 saved. Check the completed download’s subtitle status in Library before queuing a large batch.
 
-Choose **Find episodes** on a result to open episode review in Download. A known language
+Existing Chia Anime browse sources are detected on startup. To add one, open **Search sources →
+Set up Chia Anime → Save search source**. You can also paste a browse address like
+`https://chia-anime.su/browse?keyword=Beach`. The saved template uses `keyword={query}`.
+Search a show by its title. Exact matches appear first. For example, try `Bleach` for that series.
+The result shows the site's Sub and Dub counts. **Find episodes** opens a shared episode list
+when both languages use the same page. Check the audio on one episode before queuing a season.
+
+Choose **Find episodes** on a result to open episode review in Download. On sites with separate links a known language
 choice filters the episode links to that language; unknown links are excluded from strict Sub/Dub
 selections. Review the list, choose individual episodes or a range, then choose **Queue selected items**. This handoff
 selects MP4 and browser playback, retaining your saved video-quality preference. **Open source**
@@ -181,7 +201,7 @@ AllManga searches its public Sub and Dub catalogs separately and keeps partial r
 
 Two sources run at a time, with a 70-second limit per source and a 210-second overall limit.
 Cancel stops the active searches. Successful complete searches are cached for ten minutes;
-**Search again** refreshes them. Settings persist across restarts; the recent search and language
+The circular **Search again** button refreshes them. Settings persist across restarts; the recent search and language
 filter are remembered in this browser. Up to twelve sources can be configured. Search reads
 the first results page (up to 40 matches per catalog); refine the query for more results.
 The latest three source logs are included in **Check setup / get log**. See

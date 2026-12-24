@@ -55,7 +55,8 @@ def search(url, profile, query, scratch):
                         time.sleep(.2)
                         continue
                     found = driver.script(RESULTS, profile, query, language)
-                    if profile == 'generic' and not submitted and found['ready'] == 'complete':
+                    if (profile == 'generic' and not submitted and found['ready'] == 'complete'
+                            and not found['results'] and not found['empty'] and not found['failure']):
                         field = driver.script('''return [...document.querySelectorAll('input[type="search"],input[name="q"],input[name="query"],input[placeholder*="search" i]')]
                             .find(el=>!el.disabled && el.getClientRects().length && el.value.trim()!==arguments[0] &&
                             !el.closest('form')?.querySelector('input[type="password"]')) || null''', query)

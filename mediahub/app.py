@@ -134,7 +134,7 @@ def create_app(data_dir=None):
         response = jsonify({
             'id': '/', 'name': 'Media Hub', 'short_name': 'Media Hub',
             'start_url': '/', 'scope': '/', 'display': 'standalone',
-            'background_color': '#10191b', 'theme_color': '#10191b',
+            'background_color': '#0b111d', 'theme_color': '#0b111d',
             'description': 'Save videos and audio from public web pages for offline playback.',
             'icons': [{'src': f'/static/icon-{size}.png', 'sizes': f'{size}x{size}', 'type': 'image/png', 'purpose': 'any maskable'} for size in (192, 512)],
             'share_target': {'action': '/', 'method': 'GET', 'params': {'url': 'url', 'text': 'text', 'title': 'title'}},

@@ -30,6 +30,23 @@ function node(tag, text, cls) {
   if (cls) element.className = cls;
   return element;
 }
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg'), use = document.createElementNS(ns, 'use');
+  svg.classList.add('icon');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  use.setAttribute('href', '/static/art/icons.svg#' + name);
+  svg.append(use);
+  return svg;
+}
+function coverArt(title) {
+  // Deterministic local art keeps results private and works without remote images.
+  const seed = Array.from(title).reduce((hash, c) => (hash * 31 + c.codePointAt(0)) >>> 0, 0);
+  const art = node('span', '', 'cover-art cover-' + (seed % 4));
+  art.setAttribute('aria-hidden', 'true');
+  return art;
+}
 function message(text) {
   $('#message').textContent = text;
   $('#library-message').textContent = text;
@@ -267,7 +284,9 @@ function render() {
   $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Open Download and paste a link to save your first video or audio file.';
   for (const job of visible) {
     const card = node('article', '', 'job'); card.dataset.status = job.status;
-    card.append(node('div', job.batch_id ? (job.watched ? '✓' : job.position) : job.kind === 'audio' ? '♫' : '▷', 'job-icon'));
+    const badge = node('div', job.batch_id ? (job.watched ? '✓' : job.position) : '', 'job-icon');
+    if (!job.batch_id) badge.append(icon(job.kind === 'audio' ? 'audio' : 'video'));
+    card.append(badge);
     card.classList.toggle('watched', !!job.watched);
     const content = node('div', '');
     if (job.batch_id && !activeSeries) {

@@ -29,4 +29,6 @@ def subtitle_metadata(value):
 
 def job_record(row):
     job = dict(row)
+    job.pop("auto_key", None)
+    job.pop("auto_number", None)
     return {**job, **subtitle_metadata(job)}

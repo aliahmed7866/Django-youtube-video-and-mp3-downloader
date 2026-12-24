@@ -4,17 +4,24 @@ import json
 import time
 import uuid
 from .subtitle_status import job_record
+from .organize import organize
 
 def init_series(db, columns):
     db.execute('''CREATE TABLE IF NOT EXISTS batches (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL,
         paused INTEGER NOT NULL DEFAULT 0, token TEXT UNIQUE, fingerprint TEXT NOT NULL)''')
+    if 'auto_key' not in {row['name'] for row in db.execute('PRAGMA table_info(batches)')}:
+        db.execute('ALTER TABLE batches ADD COLUMN auto_key TEXT')
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS batch_auto_key ON batches(auto_key)')
     for name, definition in (
+            ('auto_key', 'TEXT'), ('auto_number', 'REAL'),
             ('watched', 'INTEGER NOT NULL DEFAULT 0'), ('batch_id', "TEXT NOT NULL DEFAULT ''"), ('position', 'INTEGER NOT NULL DEFAULT 0'),
             ('episode_label', "TEXT NOT NULL DEFAULT ''"), ('backups', "TEXT NOT NULL DEFAULT '[]'"),
             ('active_url', "TEXT NOT NULL DEFAULT ''")):
         if name not in columns:
             db.execute(f'ALTER TABLE jobs ADD COLUMN {name} {definition}')
+    db.execute('CREATE INDEX IF NOT EXISTS jobs_auto_key ON jobs(auto_key, auto_number)')
+    organize(db)
     db.execute('CREATE TABLE IF NOT EXISTS pending_removals (id TEXT PRIMARY KEY)')
     db.execute('CREATE INDEX IF NOT EXISTS jobs_batch ON jobs(batch_id, position)')
     db.execute('CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, created)')
@@ -32,7 +39,7 @@ class SeriesStore:
 
     def batches(self):
         with self.connect() as db:
-            return [dict(row) for row in db.execute('''SELECT b.id, b.name, b.created, b.paused, count(j.id) total,
+            return [dict(row) for row in db.execute('''SELECT b.id, b.name, b.created, b.paused, b.auto_key IS NOT NULL AS automatic, count(j.id) total,
                 min(j.kind) kind, sum(j.watched AND j.status='complete') watched,
                 (SELECT n.id FROM jobs n WHERE n.batch_id=b.id AND n.status='complete'
                  AND n.watched=0 ORDER BY n.position LIMIT 1) next_id,

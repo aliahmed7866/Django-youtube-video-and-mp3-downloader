@@ -1,0 +1,45 @@
+<svg viewBox="0 0 520 200" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#1f2558"/><stop offset=".37" stop-color="#625593"/><stop offset=".7" stop-color="#f28a8b"/><stop offset="1" stop-color="#ffce8c"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#ec9688"/><stop offset=".45" stop-color="#6d648c"/><stop offset="1" stop-color="#243456"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffce9d" stop-opacity=".8"/><stop offset="1" stop-color="#ff9169" stop-opacity="0"/>
+    </radialGradient>
+    <path id="pine" d="m0 0 -4 10h2l-5 9h3l-6 10h8v7h4v-7h8l-6-10h3l-5-9h2Z"/>
+    <path id="glint" d="M0-5 1-1 5 0 1 1 0 5-1 1-5 0-1-1Z"/>
+  </defs>
+  <rect width="520" height="200" fill="url(#sky)"/>
+  <circle cx="340" cy="86" r="115" fill="url(#glow)"/>
+  <circle cx="340" cy="86" r="40" fill="#ffeba9"/>
+  <g fill="#fff2cf">
+    <use xlink:href="#glint" x="220" y="39"/><use xlink:href="#glint" x="418" y="23"/>
+    <circle cx="280" cy="34" r="1.4"/><circle cx="163" cy="28" r="1"/><circle cx="190" cy="65" r="1"/>
+    <circle cx="389" cy="42" r="1.4"/><circle cx="310" cy="16" r="1"/><circle cx="465" cy="29" r="1"/>
+    <path d="m251 50 57-25-54 27-6 1Z"/>
+  </g>
+  <path d="M175 82h101l29-4h-65l3-2-32 1Zm208-14h83l-14-4h-45Zm-18 4h51l-28 2h-30Z" fill="#ffccae" opacity=".76"/>
+  <path fill="#a86988" d="m0 99 138-18 64 21 54-14 19-1 32 20 17-5 27 12 78-26 91 16v51H0Z"/>
+  <path fill="#594579" d="m0 52 126 61 35-22 23 2 45-26 26 20 24 5 52 37 61-17 26-26 15 5 87-37v106H0Z"/>
+  <path fill="#ffb796" d="m177 96 52-29 26 20 19 5 32 21-57-17-14-14 3 9-11-10-20 11 5-8Z"/>
+  <path fill="#393766" d="m0 83 148 14 27 12 38-8 29 16 39 4 44 22 34-10 57-21 18 2 86-41v97H0Z"/>
+  <path fill="#24294e" d="m0 70 138 62 42-15 17 8 36 5 63 19 74-8 79-24 71-37v80H0Z"/>
+  <path fill="url(#water)" d="M0 145h520v55H0z"/>
+  <path stroke="#ffcc96" stroke-linecap="round" d="M309 146h53m-48 3h26m5 0h25m-68 4h52m-21 4h12m-41 2h28m-17 5h48m-58 5h34m-8 5h22m-33 7h18m-77-31h12m23 10h7m77 1h19"/>
+  <g fill="#17243e">
+    <path d="M0 125h189l93 38-42 19H0Zm520-13-49 7-63 25-35 4 66 3 81 35Z"/>
+    <use xlink:href="#pine" x="427" y="111"/><use xlink:href="#pine" x="442" y="98"/><use xlink:href="#pine" x="453" y="102"/>
+    <use xlink:href="#pine" x="197" y="100"/><use xlink:href="#pine" x="209" y="106"/><use xlink:href="#pine" x="230" y="117"/>
+  </g>
+  <g fill="#0a152e">
+    <path d="M0 116 178 161 211 169 256 175 310 200H0Zm520-2-59 45-59 15-54 26h172Z"/>
+    <use xlink:href="#pine" transform="translate(471 79) scale(2.5)"/><use xlink:href="#pine" transform="translate(498 39) scale(3.6)"/>
+    <use xlink:href="#pine" transform="translate(448 114) scale(1.8)"/><use xlink:href="#pine" transform="translate(423 144)"/>
+    <use xlink:href="#pine" transform="translate(151 61) scale(3.4)"/><use xlink:href="#pine" transform="translate(183 103) scale(2.2)"/>
+    <use xlink:href="#pine" transform="translate(216 135) scale(1.3)"/>
+    <path d="m388 76 7 2q4-6 10-5l-10 8Zm-9 11 4 1 7-3-7 5Z"/>
+  </g>
+</svg>
