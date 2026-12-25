@@ -209,3 +209,28 @@ def test_real_browser_setup_check(tmp_path):
     assert result['ok'], (tmp_path / 'browser-check.log').read_text()
     assert 'page scripting passed' in result['message']
     assert [path.name for path in tmp_path.iterdir()] == ['browser-check.log']
+
+
+def test_driver_restarts_once_before_creating_a_session(tmp_path, monkeypatch, capsys):
+    executable = tmp_path / 'driver'
+    executable.write_text('''#!/bin/sh
+echo started >> "$0.launches"
+if [ "$(wc -l < "$0.launches")" -eq 1 ]; then
+  echo "temporary port failure"
+  exit 1
+fi
+echo "ChromeDriver was started successfully on port 12345."
+exec sleep 10
+''')
+    executable.chmod(0o700)
+    sessions = []
+    def call(self, path, *args, **kwargs):
+        if path == '' and kwargs.get('method') != 'DELETE':
+            sessions.append(self.url)
+            return {'sessionId':'fixture'}
+    monkeypatch.setattr(browser_probe.Driver, 'call', call)
+    with browser_probe.browser_session('/fake/chrome', str(executable), 23456, tmp_path) as driver:
+        assert driver.url.endswith('/session/fixture')
+    assert sessions == ['http://127.0.0.1:12345/session']
+    assert (tmp_path / 'driver.launches').read_text().splitlines() == ['started', 'started']
+    assert 'temporary port failure' in capsys.readouterr().err
