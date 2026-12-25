@@ -8,6 +8,22 @@ STATE_DIR="${MEDIAHUB_STATE_DIR:-$HOME/.local/state/mediahub}"
 SERVICE_DIR="$PREFIX/var/service/mediahub"
 cd "$APP_DIR"
 
+# A running Flask process reads static assets directly from disk. When only
+# the offline client and local recovery tools have changed, the watcher can
+# deliver them without rewriting the registry, stopping workers or interrupting VLC.
+if [ "${MEDIAHUB_FROM_DEPLOY:-0}" = 1 ] && [ -s "$STATE_DIR/last-successful-sha" ] &&
+   [ -x "$SERVICE_DIR/run" ] && [ ! -e "$SERVICE_DIR/down" ] && [ -f "$CONFIG_DIR/env" ]; then
+  previous="$(<"$STATE_DIR/last-successful-sha")"
+  if [[ "$previous" =~ ^[0-9a-f]{40}$ ]] &&
+     git merge-base --is-ancestor "$previous" HEAD &&
+     git diff --quiet "$previous" HEAD -- . ':!mediahub/static/service-worker.js' \
+       ':!termux/recover.py' ':!termux/share.py' ':!termux/install-service.sh' ':!README.md' ':!tests/' &&
+     [ -n "$(git diff --name-only "$previous" HEAD -- mediahub/static/service-worker.js)" ]; then
+    # Fail safely on a port mismatch or slow response. The watcher will retry.
+    exec .venv/bin/python termux/recover.py
+  fi
+fi
+
 # Even "pkg install" of an installed package can refresh every enabled
 # repository. A code update shouldn't depend on the state of a mirror.
 missing=()

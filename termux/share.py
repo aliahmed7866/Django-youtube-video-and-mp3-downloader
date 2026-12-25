@@ -8,8 +8,6 @@ from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from mediahub.app import media_url
-from mediahub.links import extract_shared_link
 
 
 def configured_port(env_file):
@@ -28,6 +26,10 @@ def configured_port(env_file):
 
 
 def destination(shared, env_file):
+    # The standalone recovery command also reads the port, without loading Flask.
+    from mediahub.app import media_url
+    from mediahub.links import extract_shared_link
+
     link = extract_shared_link(shared, media_url)
     return f'http://127.0.0.1:{configured_port(env_file)}/?' + urlencode({'url': link})
 

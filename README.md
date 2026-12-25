@@ -258,7 +258,19 @@ See [the anime compatibility notes](docs/ANIME_COMPATIBILITY.md) for the recent 
 - Service log: `~/.local/state/mediahub/current`.
 - Deployment result: `~/.local/state/mediahub/deploy-status.txt`.
 - Deployment logs: `~/.local/state/mediahub/deploy/current`.
-- Health: `http://127.0.0.1:8083/health` (database, worker and dependency availability).
+- Health check at `/health` on your saved port. Use the address printed at startup, which may differ from the default port 8083.
+
+If the app shows **Reconnecting**, open Termux and check the local listener. The first command only checks. The second can bring up a missing, enabled Media Hub service.
+
+```bash
+cd ~/Django-youtube-video-and-mp3-downloader
+python termux/recover.py --check
+python termux/recover.py
+```
+
+Recovery reads the saved port and checks the service name and readiness. It leaves running processes, an occupied port and the Off setting alone. It does not update packages, restart the shared supervisor or change other apps. If the command says ready but the browser still shows the offline page, open the printed address in Chrome while Termux is visible in split screen.
+
+After the new browser worker loads once, interrupted page opens retry while visible and return to the same link when Media Hub responds. The worker never caches the library or resubmits a download. Browser recovery needs Termux running. It cannot restart Android processes. If Admin Hub is also offline, its independent recovery command on the AYCF Termux branch is `cd ~/aycf-trip-planner && bash termux/aycf hub`.
 
 ```bash
 sv status mediahub mediahub-deploy
@@ -267,7 +279,7 @@ sv down mediahub
 cat ~/.local/state/mediahub/deploy-status.txt
 ```
 
-The `mediahub-deploy` service checks `master` every five minutes. It fast-forwards clean checkouts, checks dependencies and restarts the app if it is enabled. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
+The `mediahub-deploy` service checks `master` every five minutes. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
 
 Updates reuse installed tools and check Python requirements locally first. A normal code update needs Git access but skips the Termux package mirrors and Python package index when everything is installed. The watcher reports missing system tools so you can install them with `bash termux/install-service.sh`.
 
