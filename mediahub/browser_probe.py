@@ -462,6 +462,7 @@ def discover(driver, url, scratch, select=None):
     switched = set()
     server_attempts = 0
     server_wait = time.monotonic()
+    started_player = False
     last_summary, summary_at = None, 0
     frame_summaries = set()
     last_play_error = None
@@ -471,6 +472,7 @@ def discover(driver, url, scratch, select=None):
     while time.monotonic() < deadline:
         candidate_pending = False
         close_popups(driver, main_window)
+        checked_at = time.monotonic()
         network_sources(driver, sources, requests_by_url, denied)
         frames = inspect_frames(driver)
         if not frames:
@@ -533,6 +535,11 @@ def discover(driver, url, scratch, select=None):
                 emit('player', f'Player attempt {tries + 1}; nested depth={len(path)}; skip ad={bool(state["skip"])}.')
                 last_play_error = press_play(driver, state, path)
                 played[state['url']] = (tries + 1, time.monotonic())
+                # Page and iframe startup can take seconds on a busy phone.
+                # Give each server one window from the first successful Play.
+                if not started_player and not last_play_error and not state['advertising']:
+                    started_player = True
+                    server_wait = time.monotonic()
             if state['advertising']:
                 eligible_after = time.monotonic()
                 sources.clear()
@@ -604,7 +611,9 @@ def discover(driver, url, scratch, select=None):
                 first_seen = candidate_key = playable_since = None
         else:
             first_seen = candidate_key = playable_since = None
-        if not candidate_pending and time.monotonic() - server_wait >= 7 and server_attempts < 3:
+        # A slow frame scan can cross the switch threshold just as media
+        # arrives. Only switch on a sample taken after the full wait.
+        if not candidate_pending and checked_at - server_wait >= 7 and server_attempts < 3:
             alternatives = [(path, s, server) for path, s in frames for server in s['servers']
                             if (s['url'], server.get('key', server['label'])) not in switched
                             and not (s['locked'] or s.get('challenge') or s['encrypted'] or s['url'] in denied)]
@@ -622,6 +631,7 @@ def discover(driver, url, scratch, select=None):
                 sources.clear()
                 first_seen = playable_since = candidate_key = None
                 server_wait = time.monotonic()
+                started_player = False
         time.sleep(.25)
     if rejected:
         from .browser_transfer import InvalidManifestError

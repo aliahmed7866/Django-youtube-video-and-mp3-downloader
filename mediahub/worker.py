@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import shutil
@@ -7,11 +8,13 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from urllib.parse import urlsplit
 
 from .organize import organize
 from .links import social_host
 from .diagnostics import STAGES, append_event
+from .transfer_policy import FRAGMENT_WORKERS, MAX_PARALLEL, temporary_failure
 from .subtitle_status import subtitle_metadata
 
 
@@ -27,7 +30,9 @@ def command(job, directory, fallback=None):
             '--playlist-items', '1', '--no-live-from-start', '--match-filter', '!is_live', '--js-runtimes', 'node',
             '--socket-timeout', '20', '--retries', '3', '--fragment-retries', '3',
             '--max-filesize', '2G', '--newline', '--no-colors', '--progress',
-            '--progress-template', 'download:PROGRESS:%(progress._percent_str)s',
+            '--concurrent-fragments', str(FRAGMENT_WORKERS), '--abort-on-unavailable-fragments',
+            '--progress-delta', '0.5',
+            '--progress-template', 'download:PROGRESS:%(progress._percent_str)s|%(progress.speed)s',
             '--print', 'before_dl:TITLE:%(title)j',
             '--print', 'after_move:RESULT:%()j', '--no-simulate',
             '-o', str(directory / '%(title).150B [%(id)s].%(ext)s')]
@@ -137,6 +142,12 @@ def friendly_error(message):
     return message[-700:]
 
 
+class TemporaryDownloadError(RuntimeError):
+    def __init__(self, cause, sources):
+        super().__init__(str(cause))
+        self.sources = sources
+
+
 class Worker:
     def __init__(self, store, idle_timeout=180):
         self.store = store
@@ -149,21 +160,37 @@ class Worker:
         self.thread.start()
 
     def run(self):
-        while not self.stop.is_set():
-            job = self.store.claim()
-            if not job:
-                self.stop.wait(1)
-                continue
-            try:
-                self.download(job)
-            except Exception as exc:
-                latest = self.store.get(job['id'])
-                if not latest:
+        # Never claim work ahead of a free slot. Queue and collection pauses
+        # must take effect without draining a second, in-memory queue.
+        pending = set()
+        with ThreadPoolExecutor(max_workers=MAX_PARALLEL, thread_name_prefix='download') as pool:
+            while not self.stop.is_set():
+                while len(pending) < MAX_PARALLEL and not self.stop.is_set():
+                    job = self.store.claim(running=len(pending))
+                    if not job:
+                        break
+                    pending.add(pool.submit(self.process, job))
+                if not pending:
+                    self.stop.wait(1)
                     continue
-                if latest['status'] in ('cancelled', 'cancelling'):
-                    self.store.update(job['id'], status='cancelled')
-                else:
-                    self.store.update(job['id'], status='failed', error=friendly_error(str(exc)))
+                done, pending = wait(pending, timeout=1, return_when=FIRST_COMPLETED)
+                for future in done:
+                    future.result()
+
+    def process(self, job):
+        try:
+            self.download(job)
+        except Exception as exc:
+            retry_sources = exc.sources if isinstance(exc, TemporaryDownloadError) and not self.stop.is_set() else []
+            scheduled = self.store.fail_attempt(job['id'], friendly_error(str(exc)), retry_sources)
+            if scheduled:
+                count, delay = scheduled
+                append_event(self.store.root / 'downloads' / job['id'] / 'download.log', 'retry',
+                             f'Automatic retry {count} of 3 scheduled in {delay}s.')
+        finally:
+            # Cancellation may have raced with begin_source or a failed child.
+            with self.store.connect() as db:
+                db.execute("UPDATE jobs SET status='cancelled',speed_bps=0 WHERE id=? AND status='cancelling'", (job['id'],))
 
     def download(self, job):
         directory = self.store.root / 'downloads' / job['id']
@@ -173,8 +200,14 @@ class Worker:
         append_event(logfile, 'setup', f'Download started. Mode={job.get("mode", "auto")}; silence limit={self.idle_timeout:g}s; conversion silence limit=1800s; overall limit=7200s.')
         try:
             sources = [job['url'], *json.loads(job.get('backups') or '[]')][:3]
-            deadline = time.monotonic() + 7200
-            for index, url in enumerate(sources):
+            remaining = job['download_deadline'] - time.time() if job.get('download_deadline') else 7200
+            deadline = time.monotonic() + min(7200, remaining)
+            selected = json.loads(job.get('retry_sources') or '[]') or list(range(len(sources)))
+            retry_sources = []
+            for index in selected:
+                if time.monotonic() >= deadline:
+                    raise RuntimeError('Download interrupted or exceeded two hours. Retry when ready.')
+                url = sources[index]
                 latest = self.store.get(job['id'])
                 if not latest or latest['status'] in ('cancelled', 'cancelling') or self.stop.is_set():
                     if latest:
@@ -195,8 +228,14 @@ class Worker:
                         shutil.rmtree(attempt_dir, ignore_errors=True)
                     latest = self.store.get(job['id'])
                     append_event(logfile, latest['stage'] if latest else 'setup', f'Source {index+1} failed: {exc}')
-                    if index+1 == len(sources) or self.stop.is_set() or not latest or latest['status'] in ('cancelled','cancelling') or any(
+                    if self.stop.is_set() or not latest or latest['status'] in ('cancelled','cancelling') or any(
                             word in str(exc).lower() for word in ('ffmpeg is missing', 'free storage', 'no space', 'exceeded two hours')):
+                        raise
+                    if latest['status'] == 'downloading' and temporary_failure(exc):
+                        retry_sources.append(index)
+                    if index == selected[-1]:
+                        if retry_sources:
+                            raise TemporaryDownloadError(exc, retry_sources) from exc
                         raise
         except Exception as exc:
             latest = self.store.get(job['id'])
@@ -229,7 +268,7 @@ class Worker:
             started = time.monotonic()
             last_output = started
             stage = 'browser_start' if fallback == 'browser' or job.get('mode') == 'browser' else 'extract'
-            self.store.update(job['id'], stage=stage, stage_at=time.time())
+            self.store.update(job['id'], stage=stage, stage_at=time.time(), speed_bps=0)
             process = None
             def consume(line):
                 nonlocal tail, result, last_output, stage, terminal_error
@@ -246,8 +285,16 @@ class Worker:
                         if isinstance(data, dict) and data.get('stage') in STAGES:
                             next_stage = data['stage']
                     elif line.startswith('PROGRESS:'):
-                        progress = min(99, max(0, float(line.split(':', 1)[1].strip().strip('%'))))
-                        self.store.update(job['id'], progress=progress)
+                        percent, _, raw_speed = line[9:].strip().partition('|')
+                        speed = 0
+                        try:
+                            speed = float(raw_speed)
+                        except ValueError:
+                            pass
+                        fields = {'speed_bps': speed if speed > 0 and math.isfinite(speed) else 0}
+                        if percent.strip() not in ('', 'NA', 'N/A', 'Unknown', 'Unknown%'):
+                            fields['progress'] = min(99, max(0, float(percent.strip().strip('%'))))
+                        self.store.update(job['id'], **fields)
                         next_stage = 'download'
                     elif line.startswith('RECORDING:'):
                         self.store.update(job['id'], progress=-2)
@@ -261,8 +308,8 @@ class Worker:
                         result = json.loads(line[7:])
                     elif line.startswith('PROCESSING:') or '[ExtractAudio]' in line or '[Merger]' in line:
                         next_stage = 'convert'
-                        if self.store.get(job['id'])['status'] not in ('cancelled', 'cancelling'):
-                            self.store.update(job['id'], status='processing')
+                        with self.store.connect() as db:
+                            db.execute("UPDATE jobs SET status='processing',speed_bps=0 WHERE id=? AND status='downloading'", (job['id'],))
                 except (ValueError, TypeError):
                     pass
                 if next_stage and next_stage != stage:
@@ -312,7 +359,7 @@ class Worker:
                             raise RuntimeError('Output file is missing or outside its download folder.')
                         subtitles = subtitle_metadata(result)
                         with self.store.connect() as db:
-                            db.execute("UPDATE jobs SET status='complete',progress=100,title=?,filename=?,subtitle_status=?,subtitle_languages=?,subtitle_count=? WHERE id=? AND status NOT IN ('cancelled','cancelling')",
+                            db.execute("UPDATE jobs SET status='complete',progress=100,speed_bps=0,title=?,filename=?,subtitle_status=?,subtitle_languages=?,subtitle_count=? WHERE id=? AND status NOT IN ('cancelled','cancelling')",
                                        (result.get('title', path.stem), str(path.relative_to(self.store.root.resolve())),
                                         subtitles['subtitle_status'], json.dumps(subtitles['subtitle_languages']),
                                         subtitles['subtitle_count'], job['id']))

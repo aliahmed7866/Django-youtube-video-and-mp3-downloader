@@ -32,17 +32,33 @@ const timeout = async (promise, controller) => {
     transfer.controller.abort(); transfers.delete(id); return {};
   }
   if (operation !== 'read') throw new Error('unknown operation');
-  if (!transfer.pending.length && transfer.reader) {
-    const result = await timeout(transfer.reader.read(), transfer.controller);
-    if (result.done) transfer.reader = null;
-    else transfer.pending = result.value;
-  }
-  const chunk = transfer.pending.subarray(0, 128 * 1024);
-  transfer.pending = transfer.pending.subarray(chunk.length);
+  // Batch small network packets into one bounded WebDriver response. Keep a
+  // single timeout for the entire read, including slow or stalled streams.
+  const buffer = new Uint8Array(options.maxBytes);
+  const collect = async () => {
+    let length = 0;
+    const start = performance.now();
+    while (length < buffer.length && (transfer.pending.length || transfer.reader)) {
+      if (!transfer.pending.length) {
+        const result = await transfer.reader.read();
+        if (result.done) { transfer.reader = null; break; }
+        transfer.pending = result.value;
+      }
+      const piece = transfer.pending.subarray(0, buffer.length - length);
+      buffer.set(piece, length);
+      length += piece.length;
+      transfer.pending = transfer.pending.subarray(piece.length);
+      if (length && performance.now() - start >= 50) break;
+    }
+    return buffer.subarray(0, length);
+  };
+  const chunk = await timeout(collect(), transfer.controller);
+  const finished = !transfer.reader && !transfer.pending.length;
+  if (typeof chunk.toBase64 === 'function') return {data: chunk.toBase64(), done: finished};
   let binary = '';
   for (let start = 0; start < chunk.length; start += 8192) {
     binary += String.fromCharCode(...chunk.subarray(start, start + 8192));
   }
-  return {data: btoa(binary), done: !transfer.reader && !transfer.pending.length};
+  return {data: btoa(binary), done: finished};
 })().then(done).catch(error => done({error: error.name === 'AbortError' || error.message === 'timeout'
   ? 'request timed out' : 'The browser could not read this media response (network, CORS or player session).'}));

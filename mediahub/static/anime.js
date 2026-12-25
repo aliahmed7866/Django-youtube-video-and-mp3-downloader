@@ -19,6 +19,7 @@ function renderAnime() {
     language==='all'||v.languages.includes(language)||(!v.languages.length&&unknown))})).filter(g=>g.versions.length);
   const finished=animeJob.sources.filter(s=>['ok','partial','empty','error'].includes(s.status)).length;
   const failed=animeJob.sources.filter(s=>s.status==='error').length;
+  const retrying=animeJob.sources.filter(s=>s.retries && ['retrying','searching'].includes(s.status));
   const unavailable = animeJob.done && failed > 0 && failed === animeJob.sources.length;
   const title = '“' + animeJob.query + '”';
   const count = visible.length + (visible.length === 1 ? ' matching title' : ' matching titles');
@@ -27,6 +28,7 @@ function renderAnime() {
     !animeJob.done && !visible.length ? 'Searching for ' + title + '…' :
     count + ' for ' + title + (animeJob.done ? ' · Finished' : ' · Searching…');
   $('#anime-status').textContent = summary +
+    (retrying.length ? ' · ' + (retrying.length === 1 ? 'Retry ' + retrying[0].retries + ' of 3' : 'Retrying ' + retrying.length + ' sources') : '') +
     (failed && !unavailable ? ' · ' + failed + (failed===1?' source':' sources') + ' unavailable' : '') +
     (animeJob.cached?' · Recent results':'') + (animeJob.notice?' · '+animeJob.notice:'');
   $('#anime-results').setAttribute('aria-busy',String(!animeJob.done));
@@ -37,7 +39,7 @@ function renderAnime() {
   $('#anime-source-status').replaceChildren();
   for (const entry of animeJob.sources) {
     const row=node('div','','anime-source-state');
-    const stateLabels={waiting:'Waiting',searching:'Searching…',empty:'No matches',error:'Unavailable',cancelled:'Cancelled'};
+    const stateLabels={waiting:'Waiting',retrying:'Retry '+entry.retries+' of 3 queued',searching:entry.retries?'Retry '+entry.retries+' of 3…':'Searching…',empty:'No matches',error:'Unavailable',cancelled:'Cancelled'};
     row.append(node('strong',entry.name),node('span',['ok','partial'].includes(entry.status)?`${entry.results.length} ${entry.results.length === 1?'result':'results'}${entry.status==='partial'?' · partial':''}`:stateLabels[entry.status]||entry.status));
     if(entry.message)row.append(node('span',entry.message,'hint'));
     row.append(animeLink(entry.url,'Open search'));$('#anime-source-status').append(row);

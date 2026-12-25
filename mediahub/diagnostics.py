@@ -20,7 +20,7 @@ STAGES = {
     'browser_start': 'Starting Chromium', 'page': 'Loading the page',
     'player': 'Looking for the player', 'record': 'Recording playback',
     'download': 'Downloading media', 'subtitles': 'Saving subtitles', 'convert': 'Finishing the file',
-    'complete': 'Complete',
+    'complete': 'Complete', 'retry': 'Waiting to retry',
 }
 LOG_LIMIT = 96 * 1024
 BROWSER_CHECK_TIMEOUT = 50
@@ -173,10 +173,11 @@ def runtime_info():
 
 def report(store, job=None, workers=None):
     import shutil
+    queue = store.summary()
     lines = ['MEDIA HUB DIAGNOSTICS', 'Report time (UTC): ' + datetime.now(timezone.utc).isoformat(timespec='seconds'),
              'Link paths, queries, media titles and credential headers are omitted. Review before sharing.',
              '', runtime_info(), f'Free storage: {shutil.disk_usage(store.root).free // (1024**2)} MB',
-             f'Queue paused: {store.summary()["paused"]}']
+             f'Queue paused: {queue["paused"]}', f'Simultaneous downloads: {queue["parallel_downloads"]}']
     for name, running in (workers or {}).items():
         lines.append(f'{name}: {"running" if running else "stopped"}')
     if job:
@@ -184,6 +185,7 @@ def report(store, job=None, workers=None):
                       f'Active source: {urlsplit(job.get("active_url") or job["url"]).hostname or "unknown"}',
                       f'Mode: {job.get("mode", "auto")}', f'Format: {job["kind"]} {job["quality"]}',
                       f'Subtitles: {job.get("subtitle_status", "unknown")}; saved tracks={job.get("subtitle_count", 0)}',
+                      f'Automatic retries: {job.get("retry_count", 0)}/3',
                       f'Status: {job["status"]}', f'Last stage: {STAGES.get(job.get("stage"), "Not recorded (older job or waiting)")}',
                       f'Stage began (UTC): {datetime.fromtimestamp(job["stage_at"], timezone.utc).isoformat(timespec="seconds") if job.get("stage_at") else "not recorded"}',
                       f'Error: {job["error"] or "none"}', '', 'DOWNLOAD LOG',

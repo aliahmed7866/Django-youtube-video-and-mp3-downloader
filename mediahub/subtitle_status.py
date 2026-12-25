@@ -1,6 +1,9 @@
 """Small, URL-free subtitle summaries shared by storage and the UI."""
 import json
 import re
+import time
+
+from .transfer_policy import SPEED_LIFETIME
 
 
 def subtitle_metadata(value):
@@ -29,6 +32,8 @@ def subtitle_metadata(value):
 
 def job_record(row):
     job = dict(row)
+    if 'speed_bps' in job and job.pop('speed_at', 0) < time.time() - SPEED_LIFETIME:
+        job['speed_bps'] = 0
     job.pop("auto_key", None)
     job.pop("auto_number", None)
     return {**job, **subtitle_metadata(job)}

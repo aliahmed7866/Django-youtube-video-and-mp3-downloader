@@ -114,6 +114,33 @@ def test_late_ready_http_source_settles_before_switching_server(discovery, tmp_p
     assert discovery.driver.navigation == [PAGE]
 
 
+def test_server_wait_starts_when_delayed_player_can_first_be_activated(discovery, tmp_path):
+    def player(elapsed, driver):
+        if driver.selected_server:
+            return state(BACKUP, src=CLIP, loaded=True)
+        if elapsed < 2:
+            return state(video=None, playing=False)
+        # Six seconds after the first Play, eight seconds after navigation.
+        return state(playing=elapsed >= 8, src=CLIP if elapsed >= 8 else '', loaded=elapsed >= 8)
+
+    discovery.frames(player)
+    assert browser_probe.discover(discovery.driver, PAGE, tmp_path)['source'] == CLIP
+    assert discovery.switches == []
+
+
+def test_slow_frame_scan_crossing_switch_time_gets_one_fresh_check(discovery, tmp_path):
+    def player(elapsed, driver):
+        if driver.selected_server:
+            return state(BACKUP, src=CLIP, loaded=True)
+        if elapsed == 6.75:
+            discovery.clock.sleep(.75)
+        return state(src=CLIP if elapsed >= 7 else '', loaded=elapsed >= 7)
+
+    discovery.frames(player)
+    assert browser_probe.discover(discovery.driver, PAGE, tmp_path)['source'] == CLIP
+    assert discovery.switches == []
+
+
 def test_invalid_manifest_tries_second_candidate_in_same_player(discovery, tmp_path):
     bad, good = 'https://media.example.org/not-a-playlist.m3u8', 'https://media.example.org/good.m3u8'
     discovery.frames(lambda elapsed, driver: state(manifests=[manifest(bad),manifest(good)]))

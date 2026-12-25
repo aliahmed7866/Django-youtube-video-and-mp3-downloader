@@ -17,6 +17,7 @@ from yt_dlp.utils import DownloadError, ExtractorError, RegexNotFoundError, Unsu
 
 from .links import public_ip, public_page
 from .diagnostics import emit
+from .transfer_policy import FRAGMENT_WORKERS
 from .subtitles import (MAX_TRACKS, TEXT_CODECS, TEXT_FORMATS, add_issue, clean_label,
                         download_subtitles, language_code, mp4_language, subtitle_result, track_priority)
 from .subtitles import normalize_subtitle_info
@@ -102,23 +103,23 @@ def check_connect(address):
 
 def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=None, ydl_type=None,
           subtitle_tracks=None, subtitle_candidates=None, subtitle_report=None):
-    last_percent = None
+    last_update = 0
     heartbeat = 0
 
     def progress(event):
-        nonlocal last_percent, heartbeat
+        nonlocal last_update, heartbeat
         received = event.get('downloaded_bytes') or 0
         if time.monotonic() - heartbeat >= 10:
             emit('download', f'Media transfer active; received={received} bytes.')
             heartbeat = time.monotonic()
         if received > MAX_BYTES:
             raise ValueError('The source exceeds the 2 GB download limit.')
-        total = event.get('total_bytes') or event.get('total_bytes_estimate')
-        if total:
-            percent = min(99, int(received * 100 / total))
-            if percent != last_percent:
-                print(f'PROGRESS:{percent}%', flush=True)
-                last_percent = percent
+        now = time.monotonic()
+        if now - last_update >= .5 or event.get('status') == 'finished':
+            total = event.get('total_bytes') or event.get('total_bytes_estimate')
+            percent = min(99, int(received * 100 / total)) if total else ''
+            print(f'PROGRESS:{percent}|{event.get("speed") or 0}', flush=True)
+            last_update = now
 
     # Use a known-size rendition first. A single unlabelled or larger source can
     # still be saved at the requested resolution during local conversion.
@@ -132,6 +133,9 @@ def fetch(url, kind, quality, scratch, referer=None, cookies=None, user_agent=No
         'format': selector, 'noplaylist': True, 'playlist_items': '1', 'lazy_playlist': True,
         'proxy': '', 'cachedir': False, 'js_runtimes': {}, 'quiet': True, 'noprogress': True, 'check_formats': False,
         'socket_timeout': 20, 'retries': 3, 'fragment_retries': 3,
+        # The live player owns one WebDriver command channel. Use parallel
+        # fragments only with native HTTP, never share that browser session.
+        'concurrent_fragment_downloads': 1 if ydl_type else FRAGMENT_WORKERS,
         'external_downloader': {'default': 'native'}, 'skip_unavailable_fragments': False,
         'max_filesize': MAX_BYTES, 'progress_hooks': [progress],
         'ffmpeg_location': str(scratch),  # No external tools in the fetch phase.

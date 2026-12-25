@@ -33,7 +33,7 @@
     <details class="help" id="anime-compatibility"><summary>Search and subtitle help</summary>
       <p>If a site changes, open Search sources to edit its address. Chia Anime accepts a copied browse link. Use Source status to compare results with the site.</p>
       <p>Sub and Dub counts describe a show. An episode may share one link for both versions. Check the audio and subtitles on a saved episode before downloading a season.</p>
-      <p>Search uses a fresh browser session. Sites that require sign-in, payment or verification may be unavailable.</p>
+      <p>Media Hub retries a temporary search failure up to three times. You can stop the search at any time. Sites that require sign-in, payment or verification may be unavailable.</p>
     </details>
   </div>
   <div id="view-library" class="app-view" role="tabpanel" aria-labelledby="tab-library" hidden>
@@ -79,7 +79,7 @@
     <summary>{{ icon('folder') }}Download several links or a series</summary>
     <div class="episode-step-heading"><p class="hint">These downloads will appear together as one collection in Library.</p><button id="back-to-search" type="button" class="secondary" hidden>Back to Anime</button></div>
     <details id="series-link-options" open><summary>Paste links or find episodes</summary>
-    <p>Paste up to 500 links or find episodes on a series page. Downloads run one at a time.</p>
+    <p>Paste up to 500 links or find episodes on a series page. Items keep their order even if they finish at different times.</p>
     <label for="series-page">Series / episode-list page</label>
     <div class="url-row"><input id="series-page" type="url" placeholder="https://…" maxlength="8000"><button id="discover-series" type="button">Find episodes</button></div>
     <details class="batch-extra-options"><summary>Language filter &amp; backup links</summary>
@@ -98,12 +98,23 @@
       <p id="episode-count" role="status"></p><div id="episode-list"></div>
       <label class="choice"><input type="checkbox" id="series-browser"> Use browser playback for these links</label>
       <div class="series-output-options"><div><label for="series-kind">Save as</label><select id="series-kind"><option value="video">Video · MP4</option><option value="audio">Audio · MP3</option></select></div><div><label for="series-quality">Quality</label><select id="series-quality"></select></div></div>
-      <p class="hint">A failed download does not stop the rest of your queue.</p>
+      <p class="hint">Temporary failures get up to three automatic retries. Other downloads can continue.</p>
       <button class="primary" id="queue-series" type="button">Queue selected items</button>
     </div>
   </details>
   </div>
   <details class="app-tools" id="app-tools"><summary>Tools &amp; help</summary>
+  <details class="help" id="download-speed"><summary>Download speed</summary>
+    <label for="parallel-downloads">Simultaneous downloads</label>
+    <select id="parallel-downloads">
+      <option value="1">1 · Lower phone load</option>
+      <option value="2" selected>2 · Standard</option>
+      <option value="3">3 · Faster batches</option>
+    </select>
+    <p class="hint">Try 3 on fast Wi-Fi. Use 1 if your phone gets hot or casting stutters. Changing this setting lets active downloads finish.</p>
+    <p class="hint">Media Hub retries temporary download failures after 5, 15 and 45 seconds. Pause the queue to hold retries.</p>
+    <p id="parallel-status" role="status"></p>
+  </details>
   <details class="help" id="source-bookmarks"><summary>Saved source links</summary>
     <p>Keep website or series bookmarks and their preferred download mode here. Open a saved source to find a video, or use its preferences when adding links.</p>
     <div id="saved-sources"></div>
