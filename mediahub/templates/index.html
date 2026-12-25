@@ -121,11 +121,11 @@
   <details class="help" id="download-speed"><summary>Download speed</summary>
     <label for="parallel-downloads">Simultaneous downloads</label>
     <select id="parallel-downloads">
-      <option value="1">1 · Lower phone load</option>
-      <option value="2" selected>2 · Standard</option>
+      <option value="1"{% if phone %} selected{% endif %}>1 · Lower phone load</option>
+      <option value="2"{% if not phone %} selected{% endif %}>2 · Parallel</option>
       <option value="3">3 · Faster batches</option>
     </select>
-    <p class="hint">Try 3 on fast Wi-Fi. Use 1 if your phone gets hot or casting stutters. Changing this setting lets active downloads finish.</p>
+    <p class="hint">Use 1 on a phone. Choose 2 or 3 for parallel direct downloads. On Termux, browser downloads run one at a time. Active downloads can finish when you change this setting.</p>
     <p class="hint">Media Hub retries temporary download failures after 5, 15 and 45 seconds. Pause the queue to hold retries.</p>
     <p id="parallel-status" role="status"></p>
   </details>

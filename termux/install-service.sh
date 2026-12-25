@@ -8,21 +8,34 @@ STATE_DIR="${MEDIAHUB_STATE_DIR:-$HOME/.local/state/mediahub}"
 SERVICE_DIR="$PREFIX/var/service/mediahub"
 cd "$APP_DIR"
 
-# A release may explicitly defer activation to the next natural service
-# start. Only allow that for this one revision on top of an installed backend.
-# A skipped earlier backend or dependency update still needs installation.
+# Walk only explicitly deferred releases on the first-parent chain. A
+# skipped normal backend, registration or dependency change needs installation.
 can_apply_in_place() {
-  local previous="$1" baseline=HEAD
+  local previous="$1" baseline=HEAD revision
   if [ "$(git log -1 --format='%(trailers:key=MediaHub-Activation,valueonly)' HEAD)" = next-start ]; then
-    baseline=HEAD^1
-    git merge-base --is-ancestor "$previous" "$baseline" || return 1
-    git diff --quiet "$baseline" HEAD -- requirements.txt termux/register.py termux/service-control.sh || return 1
+    for _ in {1..12}; do
+      revision="$(git rev-parse --verify "$baseline^1")" || return 1
+      git merge-base --is-ancestor "$previous" "$revision" || return 1
+      git diff --quiet "$revision" "$baseline" -- requirements.txt termux/register.py termux/service-control.sh || return 1
+      baseline="$revision"
+      [ "$baseline" != "$previous" ] || break
+      [ "$(git log -1 --format='%(trailers:key=MediaHub-Activation,valueonly)' "$baseline")" = next-start ] || break
+    done
   elif [ -z "$(git diff --name-only "$previous" HEAD -- mediahub/static/service-worker.js)" ]; then
     return 1
   fi
   git diff --quiet "$previous" "$baseline" -- . ':!mediahub/static/service-worker.js' \
     ':!termux/recover.py' ':!termux/share.py' ':!termux/install-service.sh' ':!README.md' ':!tests/'
 }
+
+# An older watcher can try to install a manual update a second time when
+# the success stamp is absent. Require a healthy, matching running revision.
+if [ "${MEDIAHUB_FROM_DEPLOY:-0}" = 1 ] && [ -x "$SERVICE_DIR/run" ] &&
+   [ ! -e "$SERVICE_DIR/down" ] && [ -x .venv/bin/python ] &&
+   [ -f mediahub/runtime.py ] && .venv/bin/python -S termux/recover.py --current; then
+  echo 'The current Media Hub revision is already running.'
+  exit 0
+fi
 
 if [ "${MEDIAHUB_FROM_DEPLOY:-0}" = 1 ] && [ -s "$STATE_DIR/last-successful-sha" ] &&
    [ -x "$SERVICE_DIR/run" ] && [ ! -e "$SERVICE_DIR/down" ] && [ -f "$CONFIG_DIR/env" ]; then
@@ -135,7 +148,7 @@ for attempt in {1..15}; do
       printf '#!%s/bin/sh\nexec svlogd -tt "%s/deploy"\n' "$PREFIX" "$STATE_DIR" > "$DEPLOY_DIR/log/run"
       chmod +x "$DEPLOY_DIR/run" "$DEPLOY_DIR/log/run"
       ensure_supervisor "$DEPLOY_DIR"
-      if [ ! -e "$DEPLOY_DIR/down" ]; then sv -w 15 restart "$DEPLOY_DIR"; fi
+      if [ ! -e "$DEPLOY_DIR/down" ]; then sv -w 15 up "$DEPLOY_DIR"; fi
     fi
     exit 0
   fi

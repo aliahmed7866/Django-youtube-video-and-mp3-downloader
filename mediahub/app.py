@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from flask import Flask, abort, jsonify, render_template, request, send_file, session
 from .store import Store
+from .runtime import on_phone
 from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
 from .diagnostics import STAGES, browser_tools, check_browser, report
@@ -126,7 +127,7 @@ def create_app(data_dir=None):
                 shared_url = extract_shared_link(shared, media_url)
             except ValueError as exc:
                 shared_error = str(exc)
-        return render_template('index.html', browser_ready=all(browser_tools()), csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
+        return render_template('index.html', phone=on_phone(), browser_ready=all(browser_tools()), csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
 
     @app.get('/manifest.webmanifest')
     def manifest():
@@ -157,6 +158,7 @@ def create_app(data_dir=None):
         editing = bool(editor and editor.thread.is_alive())
         healthy = downloading and editing
         return jsonify(ok=healthy, service='mediahub', database='ready',
+                       revision=app.config.get('RUNNING_REVISION', ''),
                        worker='running' if downloading else 'stopped',
                        editor_worker='running' if editing else 'stopped',
                        browser_playback=all(browser_tools()), ffmpeg=bool(shutil.which('ffmpeg')), node=bool(shutil.which('node'))), 200 if healthy else 503

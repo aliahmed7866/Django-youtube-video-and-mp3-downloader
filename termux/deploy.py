@@ -1,10 +1,18 @@
 """Runit watcher: fast-forward master updates, report status, retry failures."""
+import configparser
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
+if not __package__:
+    sys.path.insert(0, str(ROOT))
+from mediahub.runtime import on_phone, revision
+
+PROJECT = 'aliahmed7866/Django-youtube-video-and-mp3-downloader'
 STATE = Path(os.environ.get('MEDIAHUB_STATE_DIR', '~/.local/state/mediahub')).expanduser()
 
 
@@ -12,7 +20,51 @@ def git(*args):
     return subprocess.check_output(['git', '-c', 'core.fileMode=false', *args], cwd=ROOT, text=True, timeout=90).strip()
 
 
+def remote_matches(build):
+    """A hint only. Only the regular fast-forward path can install new code."""
+    from http.client import HTTPSConnection, HTTPException
+    connection = HTTPSConnection('api.github.com', timeout=8)
+    try:
+        connection.request('GET', f'/repos/{PROJECT}/git/ref/heads/master',
+                           headers={'User-Agent': 'MediaHub-Termux', 'Accept': 'application/vnd.github+json'})
+        with connection.getresponse() as response:
+            if response.status != 200:
+                return False
+            info = json.loads(response.read(8192))
+            return (isinstance(info, dict) and info.get('ref') == 'refs/heads/master'
+                    and isinstance(info.get('object'), dict) and info['object'].get('type') == 'commit'
+                    and info['object'].get('sha') == build)
+    except (OSError, ValueError, HTTPException, RecursionError):
+        return False
+    finally:
+        connection.close()
+
+
+def unchanged_release():
+    """Avoid launching Git and its helpers on every idle Termux poll."""
+    if not on_phone():
+        return None
+    try:
+        repo = ROOT / '.git'
+        if (repo / 'HEAD').read_text().strip() != 'ref: refs/heads/master':
+            return None
+        config = configparser.RawConfigParser()
+        config.read(repo / 'config')
+        origin = config.get('remote "origin"', 'url', fallback='')
+        if origin.removesuffix('.git') != f'https://github.com/{PROJECT}':
+            return None
+        build = revision(ROOT)
+        if build and (STATE / 'last-successful-sha').read_text().strip() == build and remote_matches(build):
+            return build
+    except (OSError, ValueError, configparser.Error):
+        pass
+    return None
+
+
 def deploy():
+    known = unchanged_release()
+    if known:
+        return f'No new release: {known[:12]}'
     if git('branch', '--show-current') != 'master':
         return 'Skipped: checkout is not on master.'
     if git('status', '--porcelain', '--untracked-files=no'):
