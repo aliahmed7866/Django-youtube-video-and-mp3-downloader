@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def phone(monkeypatch, home):
+    monkeypatch.setenv('HOME', str(home))
     monkeypatch.setenv('TERMUX_VERSION', 'test')
     monkeypatch.setenv('MEDIAHUB_STATE_DIR', str(home / 'state'))
 
@@ -246,3 +247,18 @@ def test_no_restart_after_manual_update_or_stale_watcher_and_detect_kill(tmp_pat
         assert child.wait(timeout=8) == 0
     assert runtime.history(data)[-1]['state'] == 'stopped'
     assert not (home / 'attempted').exists()
+
+
+def test_automatic_update_yields_to_other_apps(tmp_path, monkeypatch):
+    import fcntl
+    phone(monkeypatch, tmp_path)
+    calls = []
+    monkeypatch.setattr(deploy, 'apply_release', lambda: calls.append('update') or 'done')
+    lock = tmp_path / '.local/state/termux-apps/change.lock'
+    lock.parent.mkdir(parents=True)
+    with lock.open('a') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        assert deploy.deploy().startswith('Deferred')
+        assert not calls
+    assert deploy.deploy() == 'done'
+    assert calls == ['update']

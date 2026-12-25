@@ -308,7 +308,8 @@ cat ~/.local/state/mediahub/deploy-status.txt
 
 The `mediahub-deploy` service waits one minute after it starts before running Git, then checks `master` every five minutes. On the standard public HTTPS checkout, Termux
 can check the public GitHub branch reference without launching Git helpers on each
-idle poll. That request sends no credentials or library data. All changes still go
+idle poll. A poll that finds Admin Hub changing another app defers until the next interval.
+The watcher and Hub share `~/.local/state/termux-apps/change.lock`. The GitHub request sends no credentials or library data. All changes still go
 through Git. Other remotes, failed checks and pending installations use the normal Git path. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
 
 A release that is compatible with the running backend may opt into delayed activation with a `MediaHub-Activation: next-start` Git trailer on the final merge commit. This keeps playback and downloads running. The server and watcher use the new startup code on their next normal starts. The watcher still requires a known successful installation and checks the prior backend, dependency file, registration and supervisor code before accepting this mode. Consecutive releases can wait together only when each explicitly opts in and passes the compatibility checks.

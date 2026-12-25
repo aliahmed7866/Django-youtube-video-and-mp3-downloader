@@ -62,6 +62,20 @@ def unchanged_release():
 
 
 def deploy():
+    if not on_phone():
+        return apply_release()
+    import fcntl
+    folder = Path.home() / '.local/state/termux-apps'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (folder / 'change.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 'Deferred: another Termux app is updating or switching.'
+        return apply_release()
+
+
+def apply_release():
     known = unchanged_release()
     if known:
         return f'No new release: {known[:12]}'
