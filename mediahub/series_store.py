@@ -34,7 +34,7 @@ class SeriesStore:
 
     def begin_source(self, ident, url):
         with self.connect() as db:
-            changed = db.execute("UPDATE jobs SET active_url=?,progress=0,status='downloading',subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=? AND status IN ('queued','downloading','processing')", (url,ident))
+            changed = db.execute("UPDATE jobs SET active_url=?,progress=0,speed_bps=0,status='downloading',subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=? AND status IN ('queued','downloading','processing')", (url,ident))
             return bool(changed.rowcount)
 
     def batches(self):
@@ -106,7 +106,7 @@ class SeriesStore:
                 active = db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','downloading','processing','cancelling')").fetchone()[0]
                 if active + len(eligible) > self.queue_limit:
                     raise ValueError('Queue is full. Retry the series after other downloads finish.')
-                db.executemany("UPDATE jobs SET status='queued',error='',progress=0,stage='',stage_at=0,active_url='',subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=?", ((job_id,) for job_id in eligible))
+                db.executemany("UPDATE jobs SET status='queued',error='',progress=0,stage='',stage_at=0,active_url='',speed_bps=0,retry_count=0,retry_at=0,retry_sources='[]',download_deadline=0,subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=?", ((job_id,) for job_id in eligible))
                 result = {'retried':len(eligible), 'skipped':len(candidates)-len(eligible)}
                 db.execute('UPDATE batches SET paused=0 WHERE id=?', (ident,))
             else:
@@ -123,7 +123,7 @@ class SeriesStore:
                 raise ValueError('Queue is full. Wait for a download to finish.')
             if db.execute("SELECT 1 FROM jobs WHERE id<>? AND url=? AND kind=? AND quality=? AND mode=? AND status IN ('queued','downloading','processing','cancelling')", (ident,url,job['kind'],job['quality'],mode)).fetchone():
                 raise ValueError('That source is already queued at this format and quality.')
-            db.execute("UPDATE jobs SET url=?,backups=?,mode=?,status='queued',error='',progress=0,stage='',stage_at=0,active_url='',subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=?", (url,json.dumps(backups),mode,ident))
+            db.execute("UPDATE jobs SET url=?,backups=?,mode=?,status='queued',error='',progress=0,stage='',stage_at=0,active_url='',speed_bps=0,retry_count=0,retry_at=0,retry_sources='[]',download_deadline=0,subtitle_status='unknown',subtitle_languages='[]',subtitle_count=0 WHERE id=?", (url,json.dumps(backups),mode,ident))
 
     def sources(self):
         with self.connect() as db:

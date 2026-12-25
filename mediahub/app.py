@@ -207,6 +207,15 @@ def create_app(data_dir=None):
         store.pause(body['paused'])
         return jsonify(store.summary())
 
+    @app.post('/api/queue/parallel')
+    def parallel():
+        body = request.get_json(silent=True)
+        try:
+            store.set_parallel(body.get('parallel') if isinstance(body, dict) else None)
+        except ValueError as exc:
+            return jsonify(error=str(exc)), 400
+        return jsonify(store.summary())
+
     @app.post('/api/jobs')
     def add():
         body = request.get_json(silent=True)

@@ -122,6 +122,9 @@ function source(url) {
   return 'Media';
 }
 const active = job => ['queued', 'downloading', 'processing', 'cancelling'].includes(job.status);
+function transferRate(bytes) {
+  return bytes < 1000000 ? Math.max(1, Math.round(bytes / 1000)) + ' KB/s' : (bytes / 1000000).toFixed(1) + ' MB/s';
+}
 function subtitleInfo(job) {
   if (job.kind !== 'video' || job.status !== 'complete') return null;
   let languages = job.subtitle_languages || [];
@@ -304,6 +307,14 @@ function render() {
     let transfer = `Downloading · ${Math.round(job.progress)}%`;
     if (job.progress === -1) transfer = 'Looking for video in the browser…';
     if (job.progress === -2) transfer = 'Recording playback in real time…';
+    if (job.speed_bps > 0 && job.stage === 'download') transfer += ' · ' + transferRate(job.speed_bps);
+    if (job.retry_count) {
+      const retry = `Retry ${job.retry_count} of 3`;
+      const held = paused || seriesGroups.some(group => group.id === job.batch_id && group.paused);
+      statuses.queued = held ? retry + ' · Paused' : retry + ' · After ' + new Date(job.retry_at * 1000).toLocaleTimeString();
+      transfer = retry + ' · ' + transfer;
+      statuses.failed += ' · ' + job.retry_count + (job.retry_count === 1 ? ' retry used' : ' retries used');
+    }
     content.append(node('p', job.status === 'downloading' ? transfer : statuses[job.status] || job.status, 'status'));
     const subtitles = subtitleInfo(job);
     if (subtitles?.summary) content.append(node('p', subtitles.summary, 'subtitle-summary' + (subtitles.warning ? ' job-error' : '')));
@@ -425,7 +436,11 @@ function refresh() {
       $('#library-failed').textContent = data.counts.failed || 0;
       $('#storage').textContent = `${(data.free_bytes / 1024 ** 3).toFixed(1)} GB free on device`;
       $('.queue-bar').hidden = !paused && !Number($('#library-active').textContent);
-      $('#queue-summary').textContent = `${paused ? 'Queue paused · Current download will finish' : 'Queue running'} · ${data.counts.queued || 0} waiting · ${data.counts.complete || 0} ready`;
+      const limit = $('#parallel-downloads');
+      if (!limit.disabled && limit !== document.activeElement) limit.value = String(data.parallel_downloads);
+      const running = (data.counts.downloading || 0) + (data.counts.processing || 0);
+      const rate = data.speed_bps > 0 ? ' · ' + transferRate(data.speed_bps) + ' (' + (data.speed_bps * 8 / 1000000).toFixed(1) + ' Mbps)' : '';
+      $('#queue-summary').textContent = `${paused ? 'Queue paused · ' : ''}${running} active · ${data.counts.queued || 0} waiting${rate}`;
       $('#pause-queue').textContent = paused ? 'Resume queue' : 'Pause queue';
       $('#pause-queue').setAttribute('aria-pressed', String(paused));
       const total = singles ? data.total - seriesGroups.reduce((n,g)=>n+g.total,0) : data.total;
@@ -436,6 +451,21 @@ function refresh() {
   })();
   return refreshPromise;
 }
+$('#parallel-downloads').onchange = async event => {
+  const field = event.target;
+  field.disabled = true;
+  try {
+    const data = await api('/api/queue/parallel', 'POST', {parallel: Number(field.value)});
+    field.value = String(data.parallel_downloads);
+    $('#parallel-status').textContent = 'Saved. The new limit applies to upcoming downloads.';
+  } catch (error) {
+    $('#parallel-status').textContent = error.message;
+  } finally {
+    field.disabled = false;
+    if (refreshPromise) await refreshPromise;
+    await refresh();
+  }
+};
 $('#pause-queue').onclick = async () => {
   const button = $('#pause-queue'); button.disabled = true;
   try { await api('/api/queue', 'POST', {paused: !paused}); if (refreshPromise) await refreshPromise; await refresh(); }

@@ -23,6 +23,7 @@ from .public_download import MAX_BYTES, PublicYoutubeDL, fetch
 
 SCRIPT = Path(__file__).with_name('browser_fetch.js').read_text()
 READ_ALL_LIMIT = 8 * 1024**2
+CHUNK_BYTES = 256 * 1024
 
 
 class InvalidManifestError(ValueError):
@@ -72,12 +73,14 @@ class BrowserBody(io.RawIOBase):
         if size == 0:
             return b''
         whole = size is None or size < 0
-        target = READ_ALL_LIMIT + 1 if whole else min(size, 128 * 1024)
+        target = READ_ALL_LIMIT + 1 if whole else min(size, CHUNK_BYTES)
         while not self.eof and len(self.buffer) < target:
-            reply = self.transport.call('read', self.ident)
-            if len(reply['data']) > 4 * ((128 * 1024 + 2) // 3):
+            reply = self.transport.call('read', self.ident, {'maxBytes': CHUNK_BYTES})
+            if len(reply['data']) > 4 * ((CHUNK_BYTES + 2) // 3):
                 raise TransportError('Browser returned an oversized media chunk.')
             chunk = base64.b64decode(reply['data'], validate=True)
+            if len(chunk) > CHUNK_BYTES:
+                raise TransportError('Browser returned an oversized media chunk.')
             self.transport.received += len(chunk)
             if self.transport.received > MAX_BYTES:
                 raise TransportError('Browser media exceeds the 2 GB download limit.')

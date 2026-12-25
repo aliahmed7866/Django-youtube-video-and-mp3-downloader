@@ -163,7 +163,7 @@ function manageCollection(group) {
     controls.append(actionButton(label, group.id + action, async () => {
       if (action === 'cancel' && !confirm('Cancel remaining downloads? Saved files stay available.')) return;
       const result = await api(`/api/series/${group.id}/${action}`, 'POST', {});
-      $('#series-action-status').textContent = action === 'pause' ? 'Collection paused. The current download will finish.' :
+      $('#series-action-status').textContent = action === 'pause' ? 'Collection paused. Active downloads will finish.' :
         action === 'retry' ? `${result.retried} requeued · ${result.skipped} already queued or saved elsewhere` : 'Collection updated.';
       await updateLibrary();
     }));

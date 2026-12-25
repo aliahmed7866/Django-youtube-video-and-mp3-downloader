@@ -4,7 +4,13 @@ Media Hub searches the enabled public sites. Use the source selector to search a
 
 If a page is still loading, Media Hub waits for the document before reading results.
 If the page changes during a read, the app can read it again up to twice within the original
-timeout. This does not submit another search. A source failure has a **Retry search** button.
+timeout. This does not submit another search.
+
+If the source still fails temporarily, Media Hub retries it in a fresh session after
+2, 4 and 8 seconds, within the overall search limit. Successful sources keep their results.
+**Cancel** cancels pending retries. If no titles could be shown after a failure, use
+**Retry search** to start a fresh search. Login prompts, verification and rate limits
+stop automatic retries.
 An empty search means the site responded and reported no matches.
 
 ## Source evidence
@@ -31,7 +37,7 @@ not a live playback or download test of the sites.
 - Queries are encoded into the enabled source's search URL. The host cannot be a query placeholder.
   Search targets and result URLs are checked as public HTTP(S) addresses. The browser retains
   its public-IP-only proxy, isolated anonymous profile, popup guard and network budget.
-- At most two source browsers run simultaneously. Each child has a 70-second outer timeout,
+- At most two source browsers run simultaneously. Each attempt has a 70-second outer timeout,
   each results page an 18-second discovery window, and the search a 210-second overall limit.
   Cancellation terminates source process groups and leaves found results available.
 - The first page contributes up to 40 matches per catalog. AllManga can contribute 80 across

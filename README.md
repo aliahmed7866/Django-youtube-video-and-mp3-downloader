@@ -121,7 +121,24 @@ UI, playlist ordering and HTTP seeking without browser cookies.
 
 ### Save media
 
-Open **Download** and paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. The queue downloads one job at a time. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in Library.
+Open **Download** and paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in Library.
+
+**Download speed.** Open **Tools & help → Download speed** to choose how many items to download
+at once. Media Hub starts with two. Try three on fast Wi-Fi or one if your phone runs hot or
+casting stutters. The selection persists across restarts. Lowering the limit leaves active work
+alone. In Library, the queue shows the combined transfer rate in MB/s and Mbps. Individual
+items show MB/s or KB/s when the downloader reports a speed. Estimates expire after 10 seconds
+without an update. Supported native HLS and DASH transfers fetch up to four segments per item
+at once. A live player keeps one browser command channel and batches small reads.
+Source speed, Wi-Fi, storage and conversion time can still limit throughput.
+
+**Automatic retries.** After a temporary download error, Media Hub tries again up to three
+times, waiting 5, 15 and 45 seconds. Waiting items keep their place and release their slot
+for other work. Cancel stops the retry. Manual retry starts a new allowance. The queue uses
+the original two-hour deadline across retries and checks any supplied backups before waiting.
+Only sources with temporary failures are retried. Account checks, access refusals, rate limits
+and insufficient storage require attention. The downloader also has its own short request
+and segment retries.
 
 For sites beyond YouTube, TikTok, Instagram and X, Media Hub tries yt-dlp’s site-specific and generic extractors. These can find HTML video players, supported embeds, direct media files and unprotected on-demand HLS/DASH streams. If the extractor finds no video, Media Hub also checks one iframe labelled as a player. On a page with multiple entries Media Hub takes the first. If you want a particular video, share its own player page. A site must expose media the extractor can read anonymously. Login, paywalls, DRM, live broadcasts and some custom players prevent downloading.
 
@@ -167,9 +184,9 @@ Progress covers individual media streams and can restart when audio begins. “F
 
 Library lists all collections and up to 200 individual downloads, with active jobs first.
 Search and filters include grouped files from the loaded history. **Show more history**
-expands the limit to 5,000. Opening a collection includes every item in it. Queued work is processed oldest first, one download at a time. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
+expands the limit to 5,000. Opening a collection includes every item in it. The queue starts the oldest eligible items first. Collections retain their original order. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
 
-Pause queue stops upcoming downloads while allowing the current download to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
+Pause queue stops upcoming downloads while allowing active downloads to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
 
 ## Anime search
 
@@ -199,9 +216,10 @@ These are configured search targets, not a promise that every site is available 
 can download. Failed and verification-blocked sources are shown separately from empty results.
 AllManga searches its public Sub and Dub catalogs separately and keeps partial results.
 
-Two sources run at a time, with a 70-second limit per source and a 210-second overall limit.
-Cancel stops the active searches. Successful complete searches are cached for ten minutes;
-The circular **Search again** button refreshes them. Settings persist across restarts; the recent search and language
+Two sources run at a time, with a 70-second limit per attempt and a 210-second overall limit.
+A temporary failure triggers up to three automatic retries of that source after 2, 4 and 8
+seconds. Results from other sources stay visible. Cancel stops searches and pending retries.
+Successful complete searches are cached for ten minutes. The circular **Search again** button refreshes them. Settings persist across restarts; the recent search and language
 filter are remembered in this browser. Up to twelve sources can be configured. Search reads
 the first results page (up to 40 matches per catalog); refine the query for more results.
 The latest three source logs are included in **Check setup / get log**. See
@@ -223,7 +241,7 @@ Refresh Media Hub, open **Download**, then expand **Download several links or a 
 4. Choose MP4/MP3 and quality beside the review. General link groups start in Auto mode; enable browser playback when the page needs its player. Selecting a show in Anime enables browser playback for its episodes. Choose **Queue selected items**.
 5. In **Library**, choose **Open collection** to see the items in order, or **Play ready in VLC** to open completed items. **Manage collection** contains pause/resume, retry failed/cancelled items, cancel remaining work and save completed items together as a ZIP. ZIP names begin with an order number and item label; the archive streams without creating a second copy on the server.
 
-A failed item does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled item replaces its page and requeues it in the same group position. Pause affects upcoming items; the current download finishes. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same video.
+A failed item does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled item replaces its page and requeues it in the same group position. Pause holds upcoming items and scheduled retries. Active downloads finish. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same video.
 
 Use **Tools & help → Saved source links** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. These bookmarks are separate from the searchable providers in **Search sources**. Search groups matching written titles, but it does not assume episodes on different sites are equivalent or automatically assign them as backups.
 

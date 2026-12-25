@@ -30,7 +30,7 @@ The downloader keeps its existing format selection and fragment handling; its
 HTTP transport uses ordinary Fetch in the original player frame. The browser
 supplies its own Origin, Referer, user agent and same-origin cookies.
 
-Bodies are streamed back in 128 KB chunks. Media transfer has a 2 GB byte limit,
+Bodies are streamed back in chunks of up to 256 KiB. Media transfer has a 2 GB byte limit,
 a 1,800-second deadline and progress heartbeats; discovery retains its 64 MB
 network budget until a manifest has been selected. The overall browser subprocess
 limit is 2,210 seconds including discovery and cleanup. Authentication/payment
@@ -103,9 +103,9 @@ It does not disable CORS, frame restrictions, browser security or access gates.
 | Logo over Play in a nested iframe | Chromium fixture reproduces a custom Play control, decorative logo and reinserted transparent click-catchers; download completes without visiting the ad landing page. | The exact live Miruro episode URL was omitted from the report, so its end-to-end download is not verified. |
 | Dialog protection | Browser tests keep unknown/access dialogs blocking the control, even if a corner is exposed. | A fully covered control can still fail rather than removing unknown UI. |
 | Public series link discovery | Browser fixture extracts 1, 2, 2.5 and 10 in numeric order, deduplicates and ignores offsite/form links without visiting episode pages. | Same-host anchors on the current page only; no automatic pagination or season selection. |
-| Large ordered queues | API/database tests import 120 episodes, check ordered claims, atomic capacity checks and concurrent duplicate submissions. | 500 per import; 1,000 active/queued overall; one worker download at a time. |
+| Large ordered queues | API/database tests import 120 episodes, check ordered claims, atomic capacity checks and concurrent duplicate submissions. | 500 per import; 1,000 active/queued overall; two simultaneous downloads by default, adjustable from one to three. |
 | Source fallback | Worker test fails source one with a partial file, succeeds source two in a fresh attempt folder, retains logs and records the active source. | Backups must be supplied and matched by the user; remote availability is independent. |
-| Restart, cancellation and retries | Tests cover paused groups, interrupted jobs, retries preserving group position and avoiding already active duplicates. | Interrupted episodes need retry; no guarantee of byte-level resume. |
+| Restart, cancellation and retries | Tests cover paused groups, interrupted jobs, retries preserving group position and avoiding already active duplicates. | Scheduled retries survive a restart. Items interrupted mid-transfer need manual retry. A retry may start from the beginning. |
 | ZIP export | Tests inspect archive names, order, CRC, completed-only contents and producer shutdown after client disconnect. | Only episodes already complete when export starts are included. |
 | Mobile controls | Browser workflow at 360 px and 1,280 px covers preview/range selection, queue, pause, source replacement, ZIP, bookmarks and discovery review. | UI tests use local fixtures; discovery's separate integration test uses a real browser. |
 

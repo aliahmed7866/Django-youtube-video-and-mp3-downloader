@@ -17,6 +17,7 @@ from flask import jsonify, request
 
 from .diagnostics import redact, stop_process
 from .links import public_page
+from .transfer_policy import SEARCH_DELAYS, temporary_failure
 
 DEFAULTS = [
     ('AnimePahe.ch', 'https://animepahe.ch/?s={query}', 'wordpress'),
@@ -211,7 +212,22 @@ class SearchManager:
                     return
                 state['status'] = 'searching'
             try:
-                value = self.runner(provider, job['query'], self.root, cancelled)
+                for attempt in range(len(SEARCH_DELAYS) + 1):
+                    try:
+                        value = self.runner(provider, job['query'], self.root, cancelled)
+                        break
+                    except Exception as exc:
+                        if (cancelled.is_set() or attempt == len(SEARCH_DELAYS) or not temporary_failure(exc)
+                                or time.monotonic() + SEARCH_DELAYS[attempt] >= deadline):
+                            raise
+                        with self.lock:
+                            state.update(status='retrying', retries=attempt+1, message=redact(str(exc))[:500])
+                        if cancelled.wait(SEARCH_DELAYS[attempt]):
+                            raise ValueError('Search cancelled.') from None
+                        with self.lock:
+                            if cancelled.is_set() or time.monotonic() >= deadline:
+                                raise
+                            state.update(status='searching', message='')
                 items = []
                 host = urlsplit(search_url(provider, job['query'])).hostname.removeprefix('www.')
                 for item in value.get('results', [])[:80]:
