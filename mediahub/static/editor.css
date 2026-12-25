@@ -47,6 +47,7 @@
   display: flex; gap: var(--gap); align-items: center;
 }
 .timeline-tools { margin: 18px 0 0; flex-wrap: wrap; justify-content: space-between }
+.timeline-tools > div:first-child { align-items: stretch }
 .timeline-tools label, .seek-label { min-height: 44px; font-size: 12px; gap: 8px }
 .timeline-tools button { padding-inline: 14px }
 input[type=range] { width: 100%; min-width: 0; margin: 0; min-height: 36px; accent-color: var(--accent) }
@@ -68,7 +69,7 @@ input[type=range] { width: 100%; min-width: 0; margin: 0; min-height: 36px; acce
   .preview-panel video { height: 230px }
   .sequencer { margin-bottom: 14px }
   .timeline-tools > div { width: 100% }
-  .timeline-tools > div:first-child button { flex: 1 0 auto }
+  .timeline-tools > div:first-child button { flex: 1 1 auto }
   .timeline-tools label:first-child { flex: 1; min-width: 0 }
   #zoom { width: 100% }
   .timeline-tools button { font-size: 12px; padding-inline: 10px }
@@ -84,7 +85,6 @@ input[type=range] { width: 100%; min-width: 0; margin: 0; min-height: 36px; acce
   .asset-row .actions, #export { width: 100% }
   .asset-row button, .inspector-panel .actions > * { flex: 1 1 auto }
   #play, #stop, #clear { padding-inline: 11px; font-size: 12px; gap: 5px }
-  .timeline-tools > div:first-child { display: grid; grid-template-columns: 1fr 1fr 1.75fr }
   .timeline-tools button { padding-inline: 5px }
   #fit { min-width: 44px }
   .clip-fields label { font-size: 12px }

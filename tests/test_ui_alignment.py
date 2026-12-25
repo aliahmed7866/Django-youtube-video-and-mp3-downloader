@@ -82,6 +82,9 @@ def test_library_actions_and_editor_at_phone_width(anime_ui):
     wait(driver, 'document.querySelector(".track-lane")')
     check_row(driver, '.file-button', 2)
     check_row(driver, '#undo, #redo, #split', 3)
+    # A wider system font may wrap the longest action onto a second line.
+    driver.script("document.getElementById('split').style.fontSize = '17px'")
+    check_row(driver, '#undo, #redo, #split', 3)
     assert driver.script('''
         const rect = id => document.getElementById(id).getBoundingClientRect();
         return rect('profile').bottom < rect('shape').top && document.documentElement.scrollWidth <= innerWidth;
