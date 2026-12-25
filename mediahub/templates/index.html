@@ -40,10 +40,24 @@
     <div class="view-heading panorama beacon"><div><h1>Library</h1><p class="subtitle">Collections and saved files.</p></div><button type="button" class="secondary" data-go-view="add">Add a link</button></div>
     <div class="library-overview" aria-label="Library overview"><button type="button" data-library-filter="complete"><strong id="library-ready">0</strong><span>Ready to play</span></button><button type="button" data-library-filter="active"><strong id="library-active">0</strong><span>In the queue</span></button><button type="button" data-library-filter="failed"><strong id="library-failed">0</strong><span>Need attention</span></button></div>
     <p id="library-message" role="status" aria-live="polite"></p>
-    <div id="series-filter" hidden><button id="all-downloads" class="secondary" type="button">← All collections</button></div>
+    <div id="series-filter" hidden><button id="all-downloads" class="secondary" type="button">{{ icon('back') }}All collections</button></div>
     <div id="continuous-status" role="status" hidden></div>
     <div class="library-search"><input id="search" type="search" aria-label="Search downloads" placeholder="Search files and collections"><button id="library-toggle" type="button" class="secondary" aria-expanded="false" aria-controls="library-options">Filters</button></div>
-    <div class="toolbar" id="library-options" hidden><div class="filters" role="group" aria-label="Filter collection"><button data-filter="all" aria-pressed="true">All</button><button data-filter="active" aria-pressed="false">In progress</button><button data-filter="complete" aria-pressed="false">Ready</button><button data-filter="failed" aria-pressed="false">Failed</button></div><div class="search-tools"><select id="media-filter" aria-label="Filter by media type"><option value="all">All media</option><option value="video">Video</option><option value="audio">Audio</option></select></div><details class="library-filter-details"><summary>More filters</summary><select id="source-filter" aria-label="Filter by platform"><option value="all">All platforms</option><option>YouTube</option><option>TikTok</option><option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option></select></details></div>
+    <div class="toolbar" id="library-options" hidden>
+      <div class="filters" role="group" aria-label="Filter collection">
+        <button data-filter="all" aria-pressed="true">All</button>
+        <button data-filter="active" aria-pressed="false">In progress</button>
+        <button data-filter="complete" aria-pressed="false">Ready</button>
+        <button data-filter="failed" aria-pressed="false">Failed</button>
+      </div>
+      <select id="media-filter" aria-label="Filter by media type">
+        <option value="all">All media</option><option value="video">Video</option><option value="audio">Audio</option>
+      </select>
+      <select id="source-filter" aria-label="Filter by platform">
+        <option value="all">All platforms</option><option>YouTube</option><option>TikTok</option>
+        <option>Instagram</option><option>X/Twitter</option><option value="web">Other websites</option>
+      </select>
+    </div>
     <div class="queue-bar"><p id="queue-summary" role="status"></p><button id="pause-queue" class="secondary" type="button" aria-pressed="false">Pause queue</button></div>
     <section id="series-section" class="collection" hidden aria-labelledby="series-title">
       <h2 id="series-title">Collections</h2><p id="series-action-status" role="status"></p><div id="series-groups"></div>
