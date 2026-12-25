@@ -73,13 +73,27 @@ def browser_session(binary, executable, proxy, scratch):
     chrome_log = scratch / 'chrome.log'
     failed = False
     emit('browser_start', 'Starting ChromeDriver (6s limit), then Chromium (30s limit).')
-    with log.open('wb') as output:
-        process = subprocess.Popen([executable, '--port=0'], stdout=output, stderr=subprocess.STDOUT,
-                                   env={**os.environ, 'CHROME_LOG_FILE': str(chrome_log)})
+    def launch_driver():
+        with log.open('wb') as output:
+            return subprocess.Popen([executable, '--port=0'], stdout=output, stderr=subprocess.STDOUT,
+                                    env={**os.environ, 'CHROME_LOG_FILE': str(chrome_log)})
+
+    process = launch_driver()
     driver = None
     try:
         deadline = time.monotonic() + 6
-        while time.monotonic() < deadline and process.poll() is None:
+        retried = False
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                # One new OS-assigned port on early exit, before any browser
+                # session or site request. Both launches share the original limit.
+                if retried:
+                    raise ValueError('Browser playback could not start ChromeDriver.')
+                emit('browser_start', f'ChromeDriver exited ({process.returncode}) before startup. Retrying once.')
+                emit('browser_log', read_log(log)[-1200:])
+                retried = True
+                process = launch_driver()
+                continue
             match = re.search(rb'started successfully on port (\d+)', log.read_bytes())
             if match:
                 break

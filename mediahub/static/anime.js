@@ -19,10 +19,16 @@ function renderAnime() {
     language==='all'||v.languages.includes(language)||(!v.languages.length&&unknown))})).filter(g=>g.versions.length);
   const finished=animeJob.sources.filter(s=>['ok','partial','empty','error'].includes(s.status)).length;
   const failed=animeJob.sources.filter(s=>s.status==='error').length;
-  $('#anime-status').textContent=`${visible.length} matching ${visible.length===1?'title':'titles'} for “${animeJob.query}”`+
-    (animeJob.cancelled?' · Cancelled':animeJob.done?' · Finished':' · Searching…')+
-    (failed?` · ${failed} ${failed===1?'source':'sources'} unavailable`:'')+(animeJob.cached?' · Recent results':'')+
-    (animeJob.notice?' · '+animeJob.notice:'');
+  const unavailable = animeJob.done && failed > 0 && failed === animeJob.sources.length;
+  const title = '“' + animeJob.query + '”';
+  const count = visible.length + (visible.length === 1 ? ' matching title' : ' matching titles');
+  const summary = animeJob.cancelled ? 'Search stopped for ' + title :
+    unavailable ? 'Could not search for ' + title :
+    !animeJob.done && !visible.length ? 'Searching for ' + title + '…' :
+    count + ' for ' + title + (animeJob.done ? ' · Finished' : ' · Searching…');
+  $('#anime-status').textContent = summary +
+    (failed && !unavailable ? ' · ' + failed + (failed===1?' source':' sources') + ' unavailable' : '') +
+    (animeJob.cached?' · Recent results':'') + (animeJob.notice?' · '+animeJob.notice:'');
   $('#anime-results').setAttribute('aria-busy',String(!animeJob.done));
   const details = $('#anime-progress-details');
   details.hidden = false;
@@ -70,10 +76,16 @@ function renderAnime() {
     const filtered = animeJob.groups?.length > 0;
     const message = filtered ? 'Your language filter hides all matches.' :
       animeJob.cancelled ? 'Search stopped.' :
-      failed === animeJob.sources.length ? 'Search unavailable. Check the source details above or try again.' :
+      unavailable ? '' : failed ? 'No titles found on the sources that responded.' :
       'No titles found. Check the spelling or try another source.';
     const empty = node('div', '', 'anime-empty');
-    empty.append(node('p',message,'hint'));
+    if (message) empty.append(node('p',message,'hint'));
+    if (failed && !animeJob.cancelled) {
+      const retry=node('button','Retry search','secondary');
+      retry.type='button';
+      retry.onclick=()=>searchAnime(true);
+      empty.append(retry);
+    }
     if (filtered) {
       const all=node('button','Show all languages','secondary');
       all.type='button';
@@ -82,7 +94,7 @@ function renderAnime() {
     }
     $('#anime-results').append(empty);
   }
-  $('#anime-refresh').hidden=!animeJob.done;
+  $('#anime-refresh').hidden=!animeJob.done || (failed > 0 && !visible.length && !animeJob.cancelled);
 }
 function animeRunning(value) {
   animeBusy=value;$('#anime-source').disabled=value;$('#anime-submit').disabled=$('#anime-refresh').disabled=value;$('#anime-cancel').hidden=!value;

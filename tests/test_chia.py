@@ -143,3 +143,76 @@ def test_mobile_chia_search_setup_results_and_auto_collection(anime_ui):
     """)
     wait(driver,"!$('.series-card') && document.querySelectorAll('.job').length===2")
     assert len(store.list(singles=True))==2
+
+
+def test_chia_parser_waits_when_navigation_has_no_body(controls_driver):
+    # A navigation can also begin *between* the state check and the card read.
+    result = controls_driver.script("""
+      const document = window.document.implementation.createHTMLDocument('');
+      document.body.remove();
+      """ + RESULTS, 'chia', 'Fullmetal alchemist', '')
+    assert result['ready'] == 'loading' and not result['empty'] and not result['results']
+
+
+@pytest.mark.parametrize('failures', [1, 3])
+def test_search_retries_transient_reads_only(monkeypatch, tmp_path, failures):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from mediahub import anime_probe
+
+    url = HOST + '/browse?keyword=Fullmetal%20alchemist'
+    visits, reads = [], []
+    def script(source, *args):
+        if source == anime_probe.INSPECT:
+            return dict(url=url, ready='complete', browserError=False, locked=False, challenge=False)
+        assert source == RESULTS
+        reads.append(source)
+        if len(reads) <= failures:
+            raise RuntimeError('javascript error')
+        return dict(ready='complete', results=[{'title':'Fullmetal Alchemist'}],
+                    failure=False, empty=False, truncated=False)
+
+    driver = SimpleNamespace(script=script, call=lambda *args: visits.append(args))
+    monkeypatch.setattr(anime_probe, 'browser_tools', lambda: ('browser', 'driver'))
+    monkeypatch.setattr(anime_probe, 'public_proxy', lambda *args: nullcontext(1234))
+    monkeypatch.setattr(anime_probe, 'browser_session', lambda *args: nullcontext(driver))
+    monkeypatch.setattr(anime_probe, 'network_sources', lambda *args, **kwargs: None)
+    clock = iter(range(100))
+    monkeypatch.setattr(anime_probe, 'time', SimpleNamespace(monotonic=lambda: next(clock), sleep=lambda _: None))
+    if failures == 3:
+        with pytest.raises(ValueError, match='three attempts'):
+            anime_probe.search(url, 'chia', 'Fullmetal alchemist', tmp_path)
+        assert len(reads) == 3
+    else:
+        assert anime_probe.search(url, 'chia', 'Fullmetal alchemist', tmp_path)['results']
+    assert visits == [('/url', {'url':url})]
+
+
+def test_search_failure_is_not_a_zero_match_and_retry_refreshes(anime_ui):
+    driver, url, _ = anime_ui
+    driver.call('/url', {'url':url+'#anime'})
+    wait(driver, "typeof renderAnime==='function' && $('#anime-providers input')")
+    states = driver.script("""
+      $('#anime-query').value = 'Fullmetal alchemist';
+      const entry = {id:'fixture',name:'Chia Anime',status:'searching',results:[],url:'https://chia-anime.su/browse'};
+      animeJob = {id:'one',query:$('#anime-query').value,sources:[entry],done:false,groups:[]};
+      renderAnime();
+      const pending = $('#anime-status').textContent;
+      entry.status = 'error';
+      entry.message = 'Could not read the search page after three attempts.';
+      animeJob.done = true;
+      renderAnime();
+      const error = $('#anime-status').textContent;
+      const expanded = $('#anime-progress-details').open;
+      let retried = false;
+      searchAnime = fresh => {retried = fresh};
+      $('#anime-results button').click();
+      entry.status = 'empty'; entry.message = '';
+      renderAnime();
+      return [pending,error,expanded,retried,$('#anime-status').textContent,$('#anime-results').textContent];
+    """)
+    pending, error, expanded, retried, finished, empty = states
+    assert 'Searching' in pending and '0 matching' not in pending
+    assert 'Could not search' in error and '0 matching' not in error
+    assert expanded and retried
+    assert '0 matching titles' in finished and 'No titles found' in empty

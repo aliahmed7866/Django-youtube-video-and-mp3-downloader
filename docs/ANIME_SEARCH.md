@@ -2,6 +2,11 @@
 
 Media Hub searches the enabled public sites. Use the source selector to search a single site.
 
+If a page is still loading, Media Hub waits for the document before reading results.
+If the page changes during a read, the app can read it again up to twice within the original
+timeout. This does not submit another search. A source failure has a **Retry search** button.
+An empty search means the site responded and reported no matches.
+
 ## Source evidence
 
 | Source | Inspected public behavior | Handling |
@@ -54,5 +59,7 @@ failure isolation, caching and refresh, cancellation, title grouping, source-lan
 offsite/sidebar exclusion, and real Chromium search-page parsing. Browser fixtures cover
 Chia Anime cards, its empty-results message, shared episode order, WordPress cards, both
 AllManga catalogs, partial HTTP refusal, and normal GET search forms.
+The slow Chia fixture sends the HTML head before the body so the browser sees an incomplete
+document. It verifies the result title, language counts and episode-list URL from one navigation.
 A 360-pixel UI test searches, filters to Dub, discovers episodes and queues only those Dub links.
 Desktop and mobile screenshots were also inspected. Existing download/playback guards remain in place.

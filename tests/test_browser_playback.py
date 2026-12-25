@@ -9,6 +9,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -300,6 +301,23 @@ def player_site(tmp_path_factory):
             elif path == '/empty-player':
                 body=b'<title>Empty</title><p>Try another server</p>'
                 mime='text/html'
+            elif path == '/delayed-browse':
+                # During a real navigation the address and head are visible before
+                # the first body byte arrives. ChromeDriver doesn't wait for load.
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.end_headers()
+                self.wfile.write(b'<!DOCTYPE html><html><head><title>Browse</title>' + b' ' * 2048)
+                self.wfile.flush()
+                time.sleep(1.3)
+                self.wfile.write(b"""</head><body><div id="main-content"><section class="block_area">
+                  <h2>Search results for: Fullmetal alchemist</h2>
+                  <div class="flw-item"><div class="film-poster">
+                  <div class="tick-sub">51</div><div class="tick-dub">51</div>
+                  <a href="/watch/fullmetal-alchemist" class="film-poster-ahref"></a></div>
+                  <h3 class="film-name"><a href="/detail/fullmetal-alchemist">Fullmetal Alchemist</a></h3>
+                  </div></section></div></body></html>""")
+                return
             elif path == '/browse':
                 body = b"""<div id="main-content"><section class="block_area">
                 <h2>Search results for: Demo</h2><form action="/wrong"><input type="search" name="keyword"></form>
@@ -570,6 +588,22 @@ def test_series_discovery_reads_only_episode_links_in_order(player_site, tmp_pat
     entries = json.loads(result.stdout)['entries']
     assert [entry['number'] for entry in entries] == [1,2,2.5,10]
     assert '/ad-landing' not in hits and not any(path.startswith('/ep-') for path in hits)
+
+
+def test_chia_can_read_search_during_slow_document_load(player_site, tmp_path):
+    env, hits = player_site
+    hits.clear()
+    result = subprocess.run([sys.executable, '-m', 'mediahub.anime_probe',
+                             'https://media.example.org/delayed-browse?keyword=Fullmetal%20alchemist',
+                             'chia', 'Fullmetal alchemist', str(tmp_path)],
+                            env=env, capture_output=True, text=True, timeout=35)
+    assert result.returncode == 0, result.stderr
+    item, = json.loads(result.stdout)['results']
+    assert item['title'] == 'Fullmetal Alchemist'
+    assert item['counts'] == {'sub':51, 'dub':51}
+    assert item['episodes_url'].endswith('/watch/fullmetal-alchemist')
+    assert hits.count('/delayed-browse') == 1
+    assert not any(path.startswith(('/watch/','/detail/')) for path in hits)
 
 
 def test_chia_source_browser_imports_cards_without_resubmitting_or_playing(player_site, tmp_path):

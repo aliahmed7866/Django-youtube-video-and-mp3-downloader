@@ -36,7 +36,7 @@ const serverControls = [...new Set([
 ])];
 const activeServer = el => el.matches('[aria-pressed=true],[aria-selected=true],.active,.selected') ||
   el.querySelector('[aria-pressed=true],[aria-selected=true],.btn.active,button.active,a.active');
-const type = el => el.closest('[data-type]')?.getAttribute('data-type') || '';
+const type = el => el?.closest('[data-type]')?.getAttribute('data-type') || '';
 const serverType = type(serverControls.find(activeServer) || document.documentElement);
 const usableServer = el => visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true' && !el.closest('form,dialog,[role="dialog"],[aria-modal="true"],[inert]') && !adContainer(el);
 const serverItems = serverControls.map((el,index) => ({element:el, kind:'button', active:Boolean(activeServer(el)),

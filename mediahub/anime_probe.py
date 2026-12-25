@@ -14,6 +14,29 @@ from .links import public_page
 RESULTS = Path(__file__).with_name('anime_results.js').read_text()
 
 
+def read_results(driver, page, profile, query, language, denied):
+    """Check access and the current origin before reading the rendered cards."""
+    state = driver.script(INSPECT)
+    current = state['url']
+    if current in denied:
+        raise ValueError(f'Search page refused the request (HTTP {denied[current]}).')
+    if state['browserError']:
+        raise ValueError('Search page could not load. See Diagnostics for connection details.')
+    if current in ('about:blank', ''):
+        return None
+    address = urlsplit(current)
+    host = urlsplit(page).hostname
+    if address.hostname not in (host, 'www.' + host, host.removeprefix('www.')):
+        raise ValueError('Search redirected to another domain. Update this source address.')
+    if state['challenge'] or state['locked']:
+        raise ValueError('Search requires browser verification or account access.')
+    if state['ready'] == 'loading':
+        return None
+    if language and dict(parse_qsl(address.query)).get('tr') != language:
+        return None
+    return driver.script(RESULTS, profile, query, language)
+
+
 def search(url, profile, query, scratch):
     public_page(url)
     binary, executable = browser_tools()
@@ -36,25 +59,28 @@ def search(url, profile, query, scratch):
                 sources, requests, denied = {}, {}, {}
                 found = None
                 submitted = False
+                read_errors = 0
                 while time.monotonic() < deadline:
                     network_sources(driver, sources, requests, denied, all_document_errors=True)
-                    state = driver.script(INSPECT)
-                    if state['url'] in denied:
-                        raise ValueError(f'Search page refused the request (HTTP {denied[state["url"]]}).')
-                    if state['browserError']:
-                        raise ValueError('Search page could not load. See Diagnostics for connection details.')
-                    if urlsplit(state['url']).hostname not in (urlsplit(page).hostname, 'www.'+urlsplit(page).hostname,
-                                                              urlsplit(page).hostname.removeprefix('www.')):
-                        if state['url'] not in ('about:blank', ''):
-                            raise ValueError('Search redirected to another domain. Update this source address.')
-                        time.sleep(.2)
+                    try:
+                        found = read_results(driver, page, profile, query, language, denied)
+                    except RuntimeError as exc:
+                        # A page replacement can invalidate a read between the two
+                        # WebDriver calls. Never replay navigation or a form submit.
+                        if str(exc) not in ('javascript error', 'stale element reference'):
+                            raise
+                        read_errors += 1
+                        if read_errors >= 3:
+                            raise ValueError('Could not read the search page after three attempts. '
+                                             'Try again or check the latest search log in Diagnostics.') from exc
+                        emit('page', 'Search page changed while loading. Reading it again.')
+                        found = None
+                    if found is None or found['ready'] == 'loading':
+                        last = None
+                        found = None
+                        time.sleep(.25)
                         continue
-                    if state['challenge'] or state['locked']:
-                        raise ValueError('Search requires browser verification or account access.')
-                    if language and dict(parse_qsl(urlsplit(state['url']).query)).get('tr') != language:
-                        time.sleep(.2)
-                        continue
-                    found = driver.script(RESULTS, profile, query, language)
+                    read_errors = 0
                     if (profile == 'generic' and not submitted and found['ready'] == 'complete'
                             and not found['results'] and not found['empty'] and not found['failure']):
                         field = driver.script('''return [...document.querySelectorAll('input[type="search"],input[name="q"],input[name="query"],input[placeholder*="search" i]')]
@@ -82,7 +108,7 @@ def search(url, profile, query, scratch):
                             continue
                     if found['failure']:
                         raise ValueError('The source reports that its search is unavailable.')
-                    signature = json.dumps(found['results'], sort_keys=True)
+                    signature = (found['empty'], json.dumps(found['results'], sort_keys=True))
                     if signature != last:
                         stable, last = time.monotonic(), signature
                     if (found['results'] or found['empty']) and found['ready'] == 'complete' and time.monotonic()-stable >= 2:

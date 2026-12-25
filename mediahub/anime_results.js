@@ -3,6 +3,9 @@ const [profile, query, languageHint] = arguments;
 const normal = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const words = normal(query).split(' ').filter(Boolean);
 const page = document.querySelector('main,[role="main"],#main-content,.main-content') || document.body;
+// With nonblocking navigation the URL can be committed before the first body
+// byte arrives. A missing body is a pending read, never an empty catalogue.
+if (!page) return {ready:'loading', results:[], empty:false, failure:false, truncated:false};
 const chia = profile === 'chia' || location.hostname.replace(/^www\./,'') === 'chia-anime.su';
 const resultsBlock = chia && [...page.querySelectorAll('.block_area')].find(section =>
   /search results/i.test(section.querySelector('h1,h2,.block_area-header')?.textContent || ''));
