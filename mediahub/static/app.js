@@ -174,11 +174,24 @@ async function api(url, method = 'GET', data, timeoutMs = 15000) {
       body: data ? JSON.stringify(data) : undefined
     });
     if (response.status === 204) return;
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || (response.status === 403 ? 'Session expired. Refresh the page.' : 'Request failed. Try again.'));
+    const body = await response.json().catch(error => {
+      if (response.ok) throw error;
+      return {};
+    });
+    if (!response.ok) {
+      const error = new Error(body.error || (response.status === 403 ? 'Session expired. Refresh the page.' : 'Request failed. Try again.'));
+      error.restarted = body.restarted === true;
+      error.status = response.status;
+      throw error;
+    }
     return body;
   } catch (error) {
-    if (error.name === 'AbortError') throw new Error('Media Hub took too long to respond. Check the service and try again.');
+    if (error.name === 'AbortError' || error instanceof TypeError) {
+      const failure = new Error(error.name === 'AbortError' ? 'Media Hub took too long to respond. Check the service and try again.' :
+        'Cannot reach Media Hub. Open Termux and try again.');
+      failure.connection = true;
+      throw failure;
+    }
     throw error;
   } finally { clearTimeout(timeout); }
 }

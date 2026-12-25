@@ -334,10 +334,10 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
   font-size: 13px; padding-top: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere;
 }
 .anime-source-state .hint { flex: 1 1 180px; margin: 0; color: #cad4e6 }
-.anime-version a, .anime-source-state a {
+.anime-version a, .anime-source-state a, .anime-empty a {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); font-size: 12px;
 }
-.anime-version a .icon, .anime-source-state a .icon { width: 14px; height: 14px }
+.anime-version a .icon, .anime-source-state a .icon, .anime-empty a .icon { width: 14px; height: 14px }
 #anime-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 18px }
 #anime-results:empty { display: none }
 #anime-results[aria-busy=true]:empty { display: block; height: 3px; background: var(--accent); opacity: .7 }
@@ -353,6 +353,7 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
 .anime-actions a { margin-left: auto; color: #c9d6eb }
 .anime-empty { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap }
 .anime-empty p { margin: 0; flex-basis: 100%; font-size: 14px }
+.anime-empty a { max-width: 100%; overflow-wrap: anywhere }
 #anime-source-count { color: var(--muted); font-weight: 400 }
 .source-row {
   display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin: 12px 0;

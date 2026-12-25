@@ -154,16 +154,24 @@ def run_provider(provider, query, root, cancelled):
 class SearchManager:
     def __init__(self, root, runner=run_provider):
         self.root, self.runner = root, runner
+        self.instance = uuid.uuid4().hex
         self.lock = threading.Lock()
         self.jobs, self.cache = OrderedDict(), OrderedDict()
 
-    def start(self, query, providers, fresh=False):
+    def start(self, query, providers, fresh=False, request_id=None):
         key = json.dumps([query.casefold(), providers], sort_keys=True)
         now = time.monotonic()
         with self.lock:
+            # A dropped POST response may be retried after the original search
+            # has already finished. Reuse even fresh or unsuccessful jobs.
+            if request_id and request_id in self.jobs:
+                prior = self.jobs[request_id]
+                if prior.get('_request') != (key, fresh):
+                    raise ValueError('Search settings changed. Search again.')
+                return self._snapshot(prior)
             if any(not j['done'] for j in self.jobs.values()):
                 raise ValueError('An anime search is running. Cancel it or wait for it to finish.')
-            ident = uuid.uuid4().hex
+            ident = request_id or uuid.uuid4().hex
             cached = self.cache.get(key)
             if cached and now - cached[0] < 600 and not fresh:
                 job = copy.deepcopy(cached[1])
@@ -172,11 +180,13 @@ class SearchManager:
                 job = dict(id=ident, query=query, cached=False, done=False, cancelled=False,
                            sources=[dict(id=p['id'], name=p['name'], url=search_url(p, query),
                                          status='waiting', message='', results=[]) for p in providers])
+            if request_id:
+                job['_request'] = (key, fresh)
             self.jobs[ident] = job
             while len(self.jobs) > 12:
                 self.jobs.popitem(last=False)
             if job['done']:
-                return copy.deepcopy(job)
+                return self._snapshot(job)
             cancel = threading.Event()
             job['_cancel'] = cancel
             thread = threading.Thread(target=self._run, args=(job, providers, key, cancel), daemon=True, name='anime-search')
@@ -284,7 +294,7 @@ def install_anime(app, store):
 
     @app.get('/api/anime/sources', endpoint='anime_sources')
     def list_sources():
-        return jsonify(sources=providers())
+        return jsonify(sources=providers(), search_instance=manager.instance)
 
     @app.post('/api/anime/sources', endpoint='anime_source_save')
     @app.put('/api/anime/sources/<ident>', endpoint='anime_source_save')
@@ -323,6 +333,12 @@ def install_anime(app, store):
             return jsonify(error='Enter a title containing letters or numbers.'), 400
         if type(data.get('fresh', False)) is not bool:
             return jsonify(error='Choose whether to refresh this search.'), 400
+        request_id = data.get('request_id')
+        if request_id is not None:
+            if not isinstance(request_id, str) or not re.fullmatch('[0-9a-f]{32}', request_id):
+                return jsonify(error='Invalid search ID.'), 400
+            if data.get('search_instance') != manager.instance:
+                return jsonify(error='Media Hub restarted. Tap Search again.', restarted=True), 409
         selected = [p for p in providers() if p['enabled']]
         source_id = data.get('source_id', '')
         if source_id != '':
@@ -332,7 +348,7 @@ def install_anime(app, store):
         if not selected:
             return jsonify(error='Enable at least one search source below.'), 400
         try:
-            return jsonify(manager.start(query, selected, data.get('fresh', False))), 202
+            return jsonify(manager.start(query, selected, data.get('fresh', False), request_id)), 202
         except ValueError as exc:
             return jsonify(error=str(exc)), 409
 

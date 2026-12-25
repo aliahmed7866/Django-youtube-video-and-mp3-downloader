@@ -13,6 +13,16 @@ If the source still fails temporarily, Media Hub retries it in a fresh session a
 stop automatic retries.
 An empty search means the site responded and reported no matches.
 
+## Connection to Media Hub
+
+When the phone loses contact with the local service, the search screen reconnects
+after 2, 4 and 8 seconds. This also applies to progress checks. A lost submission
+can be retried only when the local server advertises support for search IDs. Requests
+with the same ID reuse the original job while it remains in the twelve-job history.
+Restarting the server invalidates pending IDs. A new search then requires a tap.
+This recovery never replays downloads or changes to settings. If the service stays
+offline, the saved search links remain available on the failed submission.
+
 ## Source evidence
 
 | Source | Inspected public behavior | Handling |
@@ -37,6 +47,12 @@ not a live playback or download test of the sites.
 - Queries are encoded into the enabled source's search URL. The host cannot be a query placeholder.
   Search targets and result URLs are checked as public HTTP(S) addresses. The browser retains
   its public-IP-only proxy, isolated anonymous profile, popup guard and network budget.
+- For the public Chia HTTPS browse page, the isolated search process first reads up
+  to 2 MiB of HTML over a certificate-verified connection to a resolved public IP.
+  Redirects are limited to the same site's HTTPS browse page. Only labelled result
+  cards are read. An unfamiliar layout falls back to Chromium. HTTP refusals,
+  certificate errors and verification challenges stop that attempt. Other sources
+  keep the rendered search path.
 - At most two source browsers run simultaneously. Each attempt has a 70-second outer timeout,
   each results page an 18-second discovery window, and the search a 210-second overall limit.
   Cancellation terminates source process groups and leaves found results available.

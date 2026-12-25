@@ -1,4 +1,4 @@
-"""Search a configured public site's normal search page in Chromium."""
+"""Search a configured public site using its public search page."""
 import json
 from pathlib import Path
 import signal
@@ -131,10 +131,22 @@ def search(url, profile, query, scratch):
     return {'results':results[:80], 'notice':' '.join(notices)}
 
 
+def search_page(url, profile, query, scratch):
+    if profile == 'chia':
+        from .chia_search import read_catalog
+        emit('page', 'Reading the Chia Anime search grid.')
+        result = read_catalog(url)
+        if result is not None:
+            emit('page', f"Read {len(result['results'])} search cards without launching Chromium.")
+            return result
+        emit('page', 'Search grid needs a rendered page.')
+    return search(url, profile, query, scratch)
+
+
 if __name__ == '__main__':
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
-        print(json.dumps(search(sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4]))))
+        print(json.dumps(search_page(sys.argv[1], sys.argv[2], sys.argv[3], Path(sys.argv[4]))))
     except Exception as exc:
         emit('page', str(exc))
         print(json.dumps({'error':str(exc)}))
