@@ -4,6 +4,7 @@ import uuid
 import json
 from contextlib import contextmanager
 from .organize import organize
+from .runtime import on_phone
 from .transfer_policy import DOWNLOAD_DELAYS, MAX_PARALLEL, SPEED_LIFETIME
 from .series_store import SeriesStore, init_series
 from .subtitle_status import job_record
@@ -11,7 +12,7 @@ from .subtitle_status import job_record
 
 def parallel_downloads(db):
     row = db.execute("SELECT value FROM settings WHERE key='parallel_downloads'").fetchone()
-    return int(row[0]) if row and row[0] in ('1', '2', '3') else 2
+    return int(row[0]) if row and row[0] in ('1', '2', '3') else (1 if on_phone() else 2)
 
 
 class Store(SeriesStore):
@@ -119,9 +120,14 @@ class Store(SeriesStore):
             if (paused and paused[0] == '1') or running >= parallel_downloads(db):
                 return None
             now = time.time()
+            # Keep additional browser downloads queued instead of starting
+            # a second downloader and timing it out waiting for Chromium.
+            browser_busy = on_phone() and db.execute("""SELECT 1 FROM jobs WHERE mode='browser'
+                AND status IN ('downloading','processing','cancelling') LIMIT 1""").fetchone() is not None
             row = db.execute("""SELECT id FROM jobs WHERE status='queued' AND retry_at<=?
+                                AND (?=0 OR mode<>'browser')
                                 AND batch_id NOT IN (SELECT id FROM batches WHERE paused=1)
-                                ORDER BY created, position LIMIT 1""", (now,)).fetchone()
+                                ORDER BY created, position LIMIT 1""", (now, browser_busy)).fetchone()
             if row:
                 db.execute("""UPDATE jobs SET status='downloading',retry_at=0,speed_bps=0,
                               download_deadline=CASE WHEN download_deadline=0 THEN ? ELSE download_deadline END

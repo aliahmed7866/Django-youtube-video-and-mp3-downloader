@@ -16,6 +16,7 @@ import requests
 
 from .browser_network import public_proxy, public_proxy_server
 from .links import public_page
+from .phone import browser_slot
 from .diagnostics import STAGES, binary_version, browser_tools, emit, read_log
 
 INSPECT = Path(__file__).with_name('player_inspect.js').read_text()
@@ -60,6 +61,12 @@ class Driver:
 
 @contextmanager
 def browser_session(binary, executable, proxy, scratch):
+    with browser_slot(), _session(binary, executable, proxy, scratch) as driver:
+        yield driver
+
+
+@contextmanager
+def _session(binary, executable, proxy, scratch):
     # ChromeDriver binds an OS-assigned loopback port. Chromium's control
     # channel uses a pipe. ChromeDriver allocates a fresh profile per session.
     log = scratch / 'driver.log'

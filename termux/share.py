@@ -10,16 +10,20 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
-def configured_port(env_file):
-    port = '8083'
+def configured_value(env_file, key, default):
+    result = default
     for raw in env_file.read_text().splitlines():
         parts = shlex.split(raw, comments=True)
         if parts and parts[0] == 'export':
             parts = parts[1:]
         for part in parts:
-            if part.startswith('MEDIAHUB_PORT='):
-                port = part.split('=', 1)[1]
-    value = int(port)
+            if part.startswith(key + '='):
+                result = part.split('=', 1)[1]
+    return result
+
+
+def configured_port(env_file):
+    value = int(configured_value(env_file, 'MEDIAHUB_PORT', '8083'))
     if not 1024 <= value <= 65535:
         raise ValueError('Invalid Media Hub port in private configuration.')
     return value

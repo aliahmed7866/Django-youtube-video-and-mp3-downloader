@@ -124,8 +124,10 @@ UI, playlist ordering and HTTP seeking without browser cookies.
 Open **Download** and paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in Library.
 
 **Download speed.** Open **Tools & help → Download speed** to choose how many items to download
-at once. Media Hub starts with two. Try three on fast Wi-Fi or one if your phone runs hot or
-casting stutters. The selection persists across restarts. Lowering the limit leaves active work
+at once. Termux starts with one download unless you saved another limit. Other systems
+start with two. On Termux, browser-mode downloads queue one at a time and Media Hub
+shares one Chromium slot across searches, discovery, diagnostics and downloads. Direct
+downloads can still run in parallel. Lowering the limit leaves active work
 alone. In Library, the queue shows the combined transfer rate in MB/s and Mbps. Individual
 items show MB/s or KB/s when the downloader reports a speed. Estimates expire after 10 seconds
 without an update. Supported native HLS and DASH transfers fetch up to four segments per item
@@ -223,7 +225,7 @@ local service is unreachable, you can still open the configured search page dire
 Chia Anime searches read the public results grid first and only start Chromium if
 the page needs rendering.
 
-Two sources run at a time, with a 70-second limit per attempt and a 210-second overall limit.
+Termux checks one source at a time. Other systems check two. Each attempt has a 70-second limit and each search a 210-second overall limit.
 A temporary failure triggers up to three automatic retries of that source after 2, 4 and 8
 seconds. Results from other sources stay visible. Cancel stops searches and pending retries.
 Successful complete searches are cached for ten minutes. The circular **Search again** button refreshes them. Settings persist across restarts; the recent search and language
@@ -267,6 +269,20 @@ See [the anime compatibility notes](docs/ANIME_COMPATIBILITY.md) for the recent 
 - Deployment logs: `~/.local/state/mediahub/deploy/current`.
 - Health check at `/health` on your saved port. Use the address printed at startup, which may differ from the default port 8083.
 
+If Media Hub keeps going offline, check it in Termux before restarting anything.
+
+```bash
+cd ~/Django-youtube-video-and-mp3-downloader && python termux/recover.py --diagnose
+```
+
+This reads only local status. It reports the saved port, the Off marker, the running
+and checked-out revisions, and up to six recent starts. The process count includes
+other visible processes under the same Android user ID. It cannot tell you which
+processes Android may terminate. An interrupted start means the prior process left
+no clean stop record. A force stop, device restart or unexpected kill can all do this.
+History starts with the first launch of this release. The report omits titles, URLs,
+credentials and raw log lines. No additional monitoring service runs.
+
 If the app shows **Reconnecting**, open Termux and check the local listener. Use `--wait` for a read-only check during startup. The command without a flag can bring up a missing, enabled Media Hub service.
 
 ```bash
@@ -290,9 +306,16 @@ sv down mediahub
 cat ~/.local/state/mediahub/deploy-status.txt
 ```
 
-The `mediahub-deploy` service waits one minute after it starts before running Git, then checks `master` every five minutes. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
+The `mediahub-deploy` service waits one minute after it starts before running Git, then checks `master` every five minutes. On the standard public HTTPS checkout, Termux
+can check the public GitHub branch reference without launching Git helpers on each
+idle poll. A poll that finds Admin Hub changing another app defers until the next interval.
+The watcher and Hub share `~/.local/state/termux-apps/change.lock`. The GitHub request sends no credentials or library data. All changes still go
+through Git. Other remotes, failed checks and pending installations use the normal Git path. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
 
-A release that is compatible with the running backend may opt into delayed activation with a `MediaHub-Activation: next-start` Git trailer on the final merge commit. This keeps playback and downloads running. The server and watcher use the new startup code on their next normal starts. The watcher still requires a known successful installation and checks the prior backend, dependency file, registration and supervisor code before accepting this mode. A manual installation still restarts the enabled service.
+A release that is compatible with the running backend may opt into delayed activation with a `MediaHub-Activation: next-start` Git trailer on the final merge commit. This keeps playback and downloads running. The server and watcher use the new startup code on their next normal starts. The watcher still requires a known successful installation and checks the prior backend, dependency file, registration and supervisor code before accepting this mode. Consecutive releases can wait together only when each explicitly opts in and passes the compatibility checks.
+`termux/update.sh` leaves a healthy instance alone when its live revision matches the checkout.
+A changed backend may need a restart. Run the manual update when downloads, exports and playback
+are idle. The updater itself picks up changes at its next normal launch.
 
 Updates reuse installed tools and check Python requirements locally first. A normal code update needs Git access but skips the Termux package mirrors and Python package index when everything is installed. The watcher reports missing system tools so you can install them with `bash termux/install-service.sh`.
 

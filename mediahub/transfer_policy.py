@@ -29,7 +29,7 @@ def temporary_failure(error):
         'remote end closed', 'remote disconnected', 'broken pipe', 'incompleteread', 'incomplete read',
         'failed to establish a new connection', 'failed to resolve', 'network is unreachable',
         'network error', 'no downloader output for', 'javascript error', 'stale element reference',
-        'could not read the search page', 'page could not load', 'no readable results appeared',
+        'media hub is using chromium', 'could not read the search page', 'page could not load', 'no readable results appeared',
         'source reports that its search is unavailable', 'could not start chromedriver',
         'session not created', 'browser media session could not finish', 'player session changed',
         'player controls were found, but no video appeared', 'browser found no reusable video'))

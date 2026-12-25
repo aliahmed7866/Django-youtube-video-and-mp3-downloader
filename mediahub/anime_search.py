@@ -17,6 +17,7 @@ from flask import jsonify, request
 
 from .diagnostics import redact, stop_process
 from .links import public_page
+from .runtime import on_phone
 from .transfer_policy import SEARCH_DELAYS, temporary_failure
 
 DEFAULTS = [
@@ -252,7 +253,7 @@ class SearchManager:
                     state.update(status='cancelled' if cancelled.is_set() else 'error', message=redact(str(exc))[:500])
 
         try:
-            with ThreadPoolExecutor(max_workers=2, thread_name_prefix='anime-source') as pool:
+            with ThreadPoolExecutor(max_workers=1 if on_phone() else 2, thread_name_prefix='anime-source') as pool:
                 futures = [pool.submit(one, i, provider) for i, provider in enumerate(providers)]
                 try:
                     for future in as_completed(futures, timeout=max(1, deadline-time.monotonic())):

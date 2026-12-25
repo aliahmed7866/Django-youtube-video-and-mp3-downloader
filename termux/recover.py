@@ -4,20 +4,21 @@ import fcntl
 from http.client import HTTPConnection, HTTPException
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
 import time
 
 if __package__:
-    from .share import configured_port
+    from .share import configured_port, configured_value
 else:
-    from share import configured_port
+    from share import configured_port, configured_value
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def probe(port):
+def probe(port, details=None):
     """Refuse redirects, proxy environment settings and unrelated listeners."""
     conn = HTTPConnection('127.0.0.1', port, timeout=3)
     try:
@@ -30,6 +31,8 @@ def probe(port):
         data = json.loads(response.read(8192))
         if not isinstance(data, dict) or data.get('service') != 'mediahub':
             return 'blocked', f'Port {port} did not identify itself as Media Hub.'
+        if details is not None and isinstance(data.get('revision'), str) and re.fullmatch('[0-9a-f]{40}', data['revision']):
+            details['revision'] = data['revision']
         if response.status != 200 or data.get('ok') is not True:
             return 'blocked', f'Media Hub is reachable on port {port} but reports a problem.'
         return 'ready', f'Media Hub ready: http://127.0.0.1:{port}/'
@@ -104,15 +107,71 @@ def recover(port, directory, config):
     return wait_for_ready(port)
 
 
+def running_current(config, root=ROOT):
+    """Only a positive match can skip installation. Never start a service here."""
+    from mediahub.runtime import revision
+
+    build = revision(root)
+    if not build:
+        return False
+    try:
+        port = configured_port(config)
+        observed = {}
+        state, _ = probe(port, observed)
+        return state == 'ready' and observed.get('revision') == build
+    except (OSError, ValueError):
+        return False
+
+
+def diagnosis(config, port):
+    """Read a small, shareable report even when the web process is unavailable."""
+    from mediahub.runtime import history, revision, visible_processes
+
+    details = {}
+    state, message = probe(port, details)
+    print(message)
+    saved = configured_value(config, 'MEDIAHUB_DATA_DIR', '~/.local/share/mediahub')
+    prefix = os.environ.get('PREFIX')
+    if prefix:
+        directory = Path(prefix) / 'var/service/mediahub'
+        print('Off marker:', 'present' if (directory / 'down').exists() else 'absent')
+    print('Checkout:', revision(ROOT)[:12] or 'unknown', '  Running:', details.get('revision', '')[:12] or 'unknown')
+    print('Visible processes for this user:', visible_processes() or 'unknown')
+    latest = history(Path(saved).expanduser())
+    if not latest:
+        print('No startup history yet.')
+    for item in latest:
+        # Only known fields and enumerated values, never arbitrary log lines.
+        stamp = item['start']
+        label = item['state']
+        if label not in {'starting', 'ready', 'interrupted', 'error', 'stopped'} or not re.fullmatch(
+                r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00', stamp):
+            continue
+        if item is latest[-1] and state == 'missing' and label in ('starting', 'ready'):
+            label = 'no recorded stop'
+        count = item.get('visible')
+        duration = item.get('seconds')
+        print(stamp[:19] + 'Z', label,
+              ('processes=' + str(count)) if type(count) is int else '',
+              (str(duration) + 's') if type(duration) is int else '')
+    return state == 'ready'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     read_only = parser.add_mutually_exclusive_group()
     read_only.add_argument('--check', action='store_true', help='Only check HTTP readiness')
     read_only.add_argument('--wait', action='store_true', help='Check HTTP for up to 25 seconds without starting anything')
+    read_only.add_argument('--diagnose', action='store_true', help='Show local health and recent starts without changing anything')
+    read_only.add_argument('--current', action='store_true', help='Check whether the live service runs this checkout')
     args = parser.parse_args()
     config = Path(os.environ.get('MEDIAHUB_CONFIG_DIR', '~/.config/mediahub')).expanduser() / 'env'
     try:
         port = configured_port(config)
+        if args.diagnose:
+            return 0 if diagnosis(config, port) else 1
+        if args.current:
+            return 0 if running_current(config) else 1
         state, message = probe(port)
         ok = state == 'ready'
         if not args.check and (state == 'slow' or (state == 'missing' and args.wait)):

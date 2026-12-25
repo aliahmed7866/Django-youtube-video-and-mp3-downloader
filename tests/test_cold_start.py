@@ -143,7 +143,7 @@ def test_watcher_keeps_git_out_of_startup_and_then_polls_normally(tmp_path, monk
     assert calls == [60, 'deploy', 300]
 
 
-@pytest.mark.parametrize('extra_change', [None, 'previous_backend', 'requirements.txt'])
+@pytest.mark.parametrize('extra_change', [None, 'previous_backend', 'requirements.txt', 'deferred_pair'])
 def test_only_opted_in_compatible_release_can_wait_for_next_start(installer, extra_change):
     root, prefix, home, run = installer
     assert run().returncode == 0
@@ -163,6 +163,10 @@ def test_only_opted_in_compatible_release_can_wait_for_next_start(installer, ext
         (root / 'app.py').write_text('previous')
         git('add', 'app.py')
         git('commit', '-qm', 'requires restart')
+    if extra_change == 'deferred_pair':
+        (root / 'app.py').write_text('previous compatible')
+        git('add', 'app.py')
+        git('commit', '-qm', 'previous release', '-m', 'MediaHub-Activation: next-start')
     if extra_change == 'requirements.txt':
         (root / 'requirements.txt').write_text('new-dependency')
         git('add', 'requirements.txt')
@@ -171,7 +175,7 @@ def test_only_opted_in_compatible_release_can_wait_for_next_start(installer, ext
     git('commit', '-qm', 'stagger service startup', '-m', 'MediaHub-Activation: next-start')
     result = run(MEDIAHUB_FROM_DEPLOY='1')
     assert result.returncode == 0, result.stderr
-    if extra_change is None:
+    if extra_change in (None, 'deferred_pair'):
         assert not (home / 'runtime-calls').exists()
         assert (home / 'python-calls').read_text().strip() == 'termux/recover.py'
     else:
