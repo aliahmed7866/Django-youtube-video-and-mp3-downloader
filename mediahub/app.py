@@ -12,8 +12,7 @@ from flask import Flask, abort, jsonify, render_template, request, send_file, se
 from .store import Store
 from .links import extract_shared_link, public_page, social_host
 from .editor import install_editor
-from .browser_probe import browser_tools
-from .diagnostics import STAGES, check_browser, report
+from .diagnostics import STAGES, browser_tools, check_browser, report
 from .series import install_series, entries_from
 from .vlc import install_vlc, ready_path
 from .collections import install_collections

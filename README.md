@@ -260,13 +260,17 @@ See [the anime compatibility notes](docs/ANIME_COMPATIBILITY.md) for the recent 
 - Deployment logs: `~/.local/state/mediahub/deploy/current`.
 - Health check at `/health` on your saved port. Use the address printed at startup, which may differ from the default port 8083.
 
-If the app shows **Reconnecting**, open Termux and check the local listener. The first command only checks. The second can bring up a missing, enabled Media Hub service.
+If the app shows **Reconnecting**, open Termux and check the local listener. Use `--wait` for a read-only check during startup. The command without a flag can bring up a missing, enabled Media Hub service.
 
 ```bash
 cd ~/Django-youtube-video-and-mp3-downloader
-python termux/recover.py --check
+python termux/recover.py --wait
 python termux/recover.py
 ```
+
+A process ID can appear before the web page is ready. For an immediate read-only check use `python termux/recover.py --check`. With `--wait`, the check allows about 25 seconds for a cold start. A response must identify Media Hub and confirm that both workers are running. If Termux itself exits with signal 9, the browser cannot bring it back. Reopen Termux and keep it visible during the check.
+
+At startup Media Hub reserves its own library and loopback port before opening the database. A port conflict leaves the queue alone. Existing download and export queues get 10 and 15 seconds respectively before processing resumes, giving you time to open the app and pause downloads. An empty queue has no startup delay. Your saved concurrency, pauses and retry limits stay in place.
 
 Recovery reads the saved port and checks the service name and readiness. It leaves running processes, an occupied port and the Off setting alone. It does not update packages, restart the shared supervisor or change other apps. If the command says ready but the browser still shows the offline page, open the printed address in Chrome while Termux is visible in split screen.
 
@@ -279,7 +283,9 @@ sv down mediahub
 cat ~/.local/state/mediahub/deploy-status.txt
 ```
 
-The `mediahub-deploy` service checks `master` every five minutes. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
+The `mediahub-deploy` service waits one minute after it starts before running Git, then checks `master` every five minutes. It fast-forwards clean checkouts, normally checks dependencies and restarts the app if enabled. When the watcher verifies that only the offline client and recovery tools changed, it checks readiness without restarting a running app. Dirty checkouts, other branches and divergent history are left alone. Failed deployments are reported and retried. Stop the watcher with `sv down mediahub-deploy` if you want to keep the app stopped during updates. To update manually, run `bash termux/update.sh`.
+
+A release that is compatible with the running backend may opt into delayed activation with a `MediaHub-Activation: next-start` Git trailer on the final merge commit. This keeps playback and downloads running. The server and watcher use the new startup code on their next normal starts. The watcher still requires a known successful installation and checks the prior backend, dependency file, registration and supervisor code before accepting this mode. A manual installation still restarts the enabled service.
 
 Updates reuse installed tools and check Python requirements locally first. A normal code update needs Git access but skips the Termux package mirrors and Python package index when everything is installed. The watcher reports missing system tools so you can install them with `bash termux/install-service.sh`.
 

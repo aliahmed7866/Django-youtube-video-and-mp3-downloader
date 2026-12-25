@@ -8,17 +8,28 @@ STATE_DIR="${MEDIAHUB_STATE_DIR:-$HOME/.local/state/mediahub}"
 SERVICE_DIR="$PREFIX/var/service/mediahub"
 cd "$APP_DIR"
 
-# A running Flask process reads static assets directly from disk. When only
-# the offline client and local recovery tools have changed, the watcher can
-# deliver them without rewriting the registry, stopping workers or interrupting VLC.
+# A release may explicitly defer activation to the next natural service
+# start. Only allow that for this one revision on top of an installed backend.
+# A skipped earlier backend or dependency update still needs installation.
+can_apply_in_place() {
+  local previous="$1" baseline=HEAD
+  if [ "$(git log -1 --format='%(trailers:key=MediaHub-Activation,valueonly)' HEAD)" = next-start ]; then
+    baseline=HEAD^1
+    git merge-base --is-ancestor "$previous" "$baseline" || return 1
+    git diff --quiet "$baseline" HEAD -- requirements.txt termux/register.py termux/service-control.sh || return 1
+  elif [ -z "$(git diff --name-only "$previous" HEAD -- mediahub/static/service-worker.js)" ]; then
+    return 1
+  fi
+  git diff --quiet "$previous" "$baseline" -- . ':!mediahub/static/service-worker.js' \
+    ':!termux/recover.py' ':!termux/share.py' ':!termux/install-service.sh' ':!README.md' ':!tests/'
+}
+
 if [ "${MEDIAHUB_FROM_DEPLOY:-0}" = 1 ] && [ -s "$STATE_DIR/last-successful-sha" ] &&
    [ -x "$SERVICE_DIR/run" ] && [ ! -e "$SERVICE_DIR/down" ] && [ -f "$CONFIG_DIR/env" ]; then
   previous="$(<"$STATE_DIR/last-successful-sha")"
   if [[ "$previous" =~ ^[0-9a-f]{40}$ ]] &&
      git merge-base --is-ancestor "$previous" HEAD &&
-     git diff --quiet "$previous" HEAD -- . ':!mediahub/static/service-worker.js' \
-       ':!termux/recover.py' ':!termux/share.py' ':!termux/install-service.sh' ':!README.md' ':!tests/' &&
-     [ -n "$(git diff --name-only "$previous" HEAD -- mediahub/static/service-worker.js)" ]; then
+     can_apply_in_place "$previous"; then
     # Fail safely on a port mismatch or slow response. The watcher will retry.
     exec .venv/bin/python termux/recover.py
   fi

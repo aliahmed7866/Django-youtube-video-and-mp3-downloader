@@ -33,6 +33,8 @@ def probe(port):
         if response.status != 200 or data.get('ok') is not True:
             return 'blocked', f'Media Hub is reachable on port {port} but reports a problem.'
         return 'ready', f'Media Hub ready: http://127.0.0.1:{port}/'
+    except TimeoutError:
+        return 'slow', f'Timed out waiting for port {port}. No service changes made.'
     except (OSError, HTTPException, ValueError, RecursionError) as exc:
         return 'blocked', f'Could not verify port {port} ({type(exc).__name__}).'
     finally:
@@ -53,6 +55,20 @@ def owns_launcher(directory, config):
     ] and commands[-3:] == [
         ['cd', str(ROOT)], ['.', str(config)], ['exec', str(ROOT / '.venv/bin/python'), 'run.py']
     ]
+
+
+def wait_for_ready(port):
+    """Wait through a cold start without issuing more service commands."""
+    print(f'Waiting for Media Hub on port {port} (up to 25 seconds)…', flush=True)
+    deadline = time.monotonic() + 25
+    for _ in range(50):
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(.5)
+        state, message = probe(port)
+        if state not in ('missing', 'slow'):
+            return state == 'ready', message
+    return False, f'No response on port {port}. Check the Media Hub service log. No restart performed.'
 
 
 def recover(port, directory, config):
@@ -85,24 +101,23 @@ def recover(port, directory, config):
                 return state == 'ready', message
             subprocess.run(['sv', '-w', '8', 'up', str(directory)], timeout=12, check=True)
     # A runit PID alone does not establish readiness. Allow cold starts time.
-    for _ in range(24):
-        time.sleep(.5)
-        state, message = probe(port)
-        if state != 'missing':
-            return state == 'ready', message
-    return False, f'No response on port {port}. Check the Media Hub service log. No restart performed.'
+    return wait_for_ready(port)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check', action='store_true', help='Only check HTTP readiness')
+    read_only = parser.add_mutually_exclusive_group()
+    read_only.add_argument('--check', action='store_true', help='Only check HTTP readiness')
+    read_only.add_argument('--wait', action='store_true', help='Check HTTP for up to 25 seconds without starting anything')
     args = parser.parse_args()
     config = Path(os.environ.get('MEDIAHUB_CONFIG_DIR', '~/.config/mediahub')).expanduser() / 'env'
     try:
         port = configured_port(config)
         state, message = probe(port)
         ok = state == 'ready'
-        if state == 'missing' and not args.check:
+        if not args.check and (state == 'slow' or (state == 'missing' and args.wait)):
+            ok, message = wait_for_ready(port)
+        elif state == 'missing' and not args.check:
             directory = Path(os.environ['PREFIX']) / 'var/service/mediahub'
             ok, message = recover(port, directory, config)
     except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
