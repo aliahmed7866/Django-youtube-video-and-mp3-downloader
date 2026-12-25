@@ -184,7 +184,7 @@ function renderGraph() {
   ruler.append(corner, ticks); ticks.dataset.ruler = 'true';
   surface.append(ruler);
   const lanes = {};
-  for (const [key, name] of [['video', 'V1 · Video'], ['linked', '↳ Audio'], ['1', 'A1 · Audio'], ['2', 'A2 · Audio'], ['3', 'A3 · Audio']]) {
+  for (const [key, name] of [['video', 'V1 · Video'], ['linked', 'Linked audio'], ['1', 'A1 · Audio'], ['2', 'A2 · Audio'], ['3', 'A3 · Audio']]) {
     const row = el('div', undefined, `time-row ${key === 'linked' ? 'linked-row' : ''}`), lane = el('div', undefined, 'track-lane');
     lane.dataset.lane = key; row.append(el('div', name, 'track-label'), lane); surface.append(row); lanes[key] = lane;
   }
@@ -491,7 +491,7 @@ function qualityOptions() {
   const lossless = $('profile').value === 'lossless';
   $('shape').disabled = lossless;
   $('lossy-consent').hidden = lossless;
-  $('export').textContent = lossless ? 'Export lossless master ↗' : 'Export Instagram MP4 ↗';
+  $('export').textContent = lossless ? 'Export lossless master' : 'Export Instagram MP4';
   $('quality-help').textContent = lossless ? losslessHelp : 'Instagram copy: 1080p canvas, H.264 high quality, 30 fps (60 fps for higher-frame-rate sources) and AAC audio. Clips fit without cropping; resizing and frame-rate conversion may change detail/motion. Smaller sources cannot gain real detail by upscaling. This is lossy, and Instagram may recompress it again. Keep your lossless master separately.';
   totals();
 }

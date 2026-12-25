@@ -1,98 +1,418 @@
-:root{color-scheme:dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#10191b;color:#edf3ef;--muted:#a3b3ad;--line:#344440;--accent:#d9f5a0}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 10%,#243d3433,transparent 45%)}.shell{max-width:1120px;margin:auto;padding:0 36px}header{height:96px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}a{color:inherit;text-decoration:none}.brand{font-family:Georgia,serif;font-size:37px;font-weight:bold;display:flex;align-items:center;gap:4px}.brand span{color:var(--accent);font-family:system-ui;font-size:28px}.brand strong{font-family:system-ui;font-size:17px;margin-left:12px;letter-spacing:-.4px}.back{font-size:13px;color:#c7d6ce;border:1px solid var(--line);padding:10px 16px;border-radius:24px}.intro{padding:58px 0 30px}.eyebrow{font-size:10px;letter-spacing:2.3px;font-weight:650;color:var(--accent);margin:0 0 19px}h1{font-family:Georgia,serif;font-size:clamp(44px,6vw,68px);font-weight:400;line-height:1.08;letter-spacing:-2.6px;margin:0 0 20px}h1 em{font-weight:400;color:var(--accent)}.subtitle{line-height:1.7;color:var(--muted);font-size:14px}.composer{padding:26px;background:#1b2829;border:1px solid #405047;border-radius:18px;box-shadow:0 15px 55px #0002}.section-label{display:flex;align-items:center;gap:11px;margin-bottom:24px}.step{color:var(--accent);font-size:11px;border:1px solid #526346;padding:5px 7px;border-radius:6px}h2{font-size:18px;letter-spacing:-.4px;margin:0}label,legend{font-size:12px;color:#d7e1da}input,select,button{font:inherit}input[type=url],input[type=search],select{border:1px solid #44534c;border-radius:9px;background:#111d1e;color:#eef3ed;min-height:46px;padding:12px;min-width:0}input::placeholder{color:#82988e}input[type=url]{width:100%;font-size:13px}.url-row{display:flex;gap:8px;margin-top:9px}.options{display:flex;gap:18px;align-items:end;margin-top:22px}fieldset{border:0;padding:0;margin:0;display:flex;gap:8px;flex:1}legend{margin-bottom:9px}.choice{display:flex;align-items:center;gap:7px;border:1px solid #44534c;padding:13px;border-radius:9px;cursor:pointer;white-space:nowrap}.choice:has(input:checked){background:#d9f5a00d;border-color:var(--accent)}input[type=radio]{accent-color:var(--accent);margin:0}.choice small{color:var(--muted);font-size:10px}.quality{display:grid;gap:9px}select{font-size:12px;min-width:155px}button{cursor:pointer;border:0;border-radius:9px;font-weight:600;font-size:12px;min-height:42px;padding:12px 17px}button:disabled{opacity:.55;cursor:wait}.primary{background:var(--accent);color:#192619;min-height:46px;padding-inline:23px}.primary span{margin-left:20px;font-size:19px}.secondary{background:#34453b;color:#eff7e9}.hint{font-size:11px;line-height:1.6;color:var(--muted);margin-bottom:0}#message:not(:empty){margin-bottom:0;font-size:13px;color:var(--accent)}.collection{padding:42px 0 50px}.collection-heading{display:flex;justify-content:space-between;align-items:end}.collection .eyebrow{font-size:9px;margin-bottom:10px;color:var(--muted)}.collection h2{font-size:24px}.collection h2 span{font-size:12px;background:#293c31;color:var(--accent);border-radius:20px;padding:4px 8px;vertical-align:middle;margin-left:6px}.toolbar{display:flex;justify-content:space-between;gap:15px;margin:24px 0}.filters{display:flex;gap:4px}.filters button{background:transparent;color:var(--muted);min-height:36px;padding:8px 13px}.filters button[aria-pressed=true]{background:#314338;color:#eef7e7}input[type=search]{min-height:36px;width:225px;font-size:12px}#empty{text-align:center;padding:38px 15px 30px;border:1px dashed #394c41;border-radius:13px}.empty-icon{width:46px;height:46px;line-height:46px;background:#273c2c;border-radius:14px;margin:0 auto 18px;color:var(--accent);font-size:26px}h3{font-size:15px;font-weight:550}#empty p{font-size:12px;color:var(--muted)}.job{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:15px;align-items:start;padding:19px 0;border-bottom:1px solid var(--line)}.job-icon{background:#2e4034;color:var(--accent);border-radius:10px;text-align:center;padding:10px;font-size:17px}.job h3{margin:0 0 7px;overflow-wrap:anywhere}.job p{font-size:11px;color:var(--muted);margin:5px 0;overflow-wrap:anywhere;white-space:pre-wrap}.job .status{color:var(--accent)}.actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:end}.actions button,.actions a{font-size:11px;background:#293c31;color:#deecd9;border-radius:7px;min-height:34px;padding:9px 12px}.actions a{background:var(--accent);color:#192619}.job progress{width:100%;height:5px;accent-color:var(--accent);margin-top:8px}#connection{color:#f3c193;font-size:12px}footer{border-top:1px solid var(--line);padding:24px 0 35px;display:flex;justify-content:space-between;color:var(--muted);font-size:10px}footer span:first-child{letter-spacing:2px}button:hover,a:hover{filter:brightness(1.12)}:focus-visible{outline:2px solid var(--accent);outline-offset:4px}[hidden]{display:none!important}@media(max-width:700px){.shell{padding:0 20px}header{height:76px}.intro{padding-top:38px}.composer{padding:19px}.options{flex-wrap:wrap;gap:16px}fieldset{flex-basis:100%}.choice{flex:1}.quality{flex:1}.primary{flex:1;white-space:nowrap;padding-inline:14px}.primary span{margin-left:5px}.toolbar{flex-wrap:wrap}input[type=search]{width:100%}.job{grid-template-columns:34px minmax(0,1fr);gap:10px}.actions{grid-column:2;justify-content:start}.brand strong{font-size:15px}.back{padding:9px 12px}.collection-heading{align-items:start}#storage{max-width:100px;text-align:right}}
-
-.queue-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}#queue-summary{font-size:12px;color:var(--muted);line-height:1.6}#pause-queue{white-space:nowrap}#load-more{display:block;margin:20px auto}.filters{flex-wrap:wrap}
-.header-actions,.platforms,.search-tools{display:flex;align-items:center;gap:10px}.platforms{margin:22px 0 2px}.platforms span{font-size:11px;border:1px solid #44534c;border-radius:20px;padding:7px 12px;color:#d9e8de}.search-tools{min-width:0}.search-tools select{min-width:130px;min-height:36px;padding:8px}.source-badge{display:inline-block;max-width:100%;overflow-wrap:anywhere;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:7px}.actions a.original{background:#293c31;color:#deecd9}.help{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:34px;color:var(--muted);font-size:13px;line-height:1.7}.help summary{cursor:pointer;color:#e2eddf;font-weight:600}.help p{max-width:760px}dialog{width:min(740px,calc(100% - 28px));max-height:90dvh;background:#172526;color:#edf3ef;border:1px solid #52634e;border-radius:18px;padding:20px}dialog::backdrop{background:#000b}.player-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}.player-heading h2{overflow-wrap:anywhere}#player-body video{width:100%;max-height:65dvh;background:#000;border-radius:10px}#player-body audio{width:100%}#player-message{font-size:13px;color:var(--muted)}@media(max-width:880px){.toolbar{flex-wrap:wrap}.search-tools{width:100%}.search-tools input{flex:1}}@media(max-width:440px){.header-actions{gap:6px}.header-actions button{font-size:10px;padding:8px}.header-actions .back{font-size:11px;padding:9px}.brand strong{margin-left:6px}.search-tools select{min-width:112px;width:112px}.search-tools input{width:120px}.platforms{flex-wrap:wrap}}
-
-.collection-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: 1rem; }
-.series-composer input:not([type=checkbox]),#source-form input:not([type=checkbox]),#source-dialog input:not([type=checkbox]),.series-composer textarea,#source-dialog textarea{width:100%;min-width:0;margin:6px 0 12px;padding:12px;background:#10191b;color:#edf3ef;border:1px solid var(--line);border-radius:8px;font:inherit}
-#url{flex:1;min-width:0;width:100%;border:1px solid #44534c;border-radius:9px;background:#111d1e;color:#eef3ed;min-height:46px;padding:12px;font-size:13px}.series-composer button:not(.primary),#source-bookmarks button,#source-dialog button:not(.primary){background:#34453b;color:#eff7e9}.series-composer .choice{white-space:normal}.episode-row .choice span{min-width:0;overflow-wrap:anywhere}
-.series-composer textarea,#source-dialog textarea{resize:vertical}.series-composer label,#source-form label,#source-dialog label{display:block}.series-composer .choice,#source-form .choice,#source-dialog .choice{display:flex;align-items:center;gap:8px}
-.series-range,.source-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}.series-range label{max-width:100px}.series-range input{max-width:90px}.source-row a{flex:1;min-width:120px;overflow-wrap:anywhere}
-#episode-list{max-height:48dvh;overflow:auto;border:1px solid var(--line);border-radius:10px;margin-bottom:14px}.episode-row{padding:12px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.episode-row:last-child{border-bottom:0}.episode-row details{margin-top:6px}.episode-row summary{font-size:12px}.episode-row textarea{font-size:12px}
-.series-card{padding:18px;border:1px solid var(--line);border-radius:14px;margin:14px 0}.series-card h3{overflow-wrap:anywhere}.series-card p{margin:10px 0;color:var(--muted);font-size:13px}.series-card .actions{display:flex;flex-wrap:wrap;gap:8px}.series-card .actions>*{min-height:44px}.episode-label{color:var(--accent)!important}#series-filter{margin-bottom:14px}#series-filter-name{margin:8px 0;font-weight:bold}
-#series-status,#series-action-status,#source-status,#replace-source-status{white-space:pre-wrap;color:var(--accent);overflow-wrap:anywhere}.series-composer code{overflow-wrap:anywhere}@media(max-width:480px){.series-composer .url-row{display:flex;flex-direction:column;align-items:stretch}.source-row{align-items:stretch}.series-card .actions>*{flex:1 1 42%;text-align:center}.series-range{gap:6px}.series-composer{padding:14px}}
-.collection-nav a { display: inline-flex; min-height: 44px; align-items: center; padding-inline: .9rem; border: 1px solid currentColor; border-radius: .75rem; color: inherit; }
-#diagnostics-report{display:block;width:100%;height:38dvh;min-height:180px;margin:10px 0 16px;padding:12px;background:#10191b;color:#edf3ef;border:1px solid var(--line);border-radius:9px;font:12px/1.55 monospace;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
-.diagnostics-actions{display:flex;flex-wrap:wrap;gap:8px}.diagnostics-actions a{display:inline-flex;align-items:center;border-radius:9px;padding:12px 17px;font-size:12px;font-weight:600;min-height:44px}
-#diagnostics-status{font-size:13px;line-height:1.6;color:var(--accent)}#browser-mode{accent-color:var(--accent)}
-.anime-search{margin-bottom:30px}.anime-search input:not([type=checkbox]):not([type=hidden]){width:100%;min-width:0;padding:12px;background:#101d1e;color:#edf3ef;border:1px solid var(--line);border-radius:9px;font:inherit}.anime-search input[type=search]{flex:1;min-height:46px}.anime-options{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:16px}.anime-options .choice{white-space:normal;padding:10px;font-size:12px}.anime-options select{min-width:120px}.anime-search input[type=checkbox]{accent-color:var(--accent)}#anime-status,#anime-provider-message{font-size:13px;color:var(--accent);line-height:1.6;overflow-wrap:anywhere}#anime-source-status{display:grid;gap:8px}.anime-source-state{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;padding:10px 0;border-bottom:1px solid var(--line)}.anime-source-state .hint{margin:0;flex:1 1 200px}.anime-source-state a,.anime-version a{color:var(--accent);font-size:11px;padding:8px 0}#anime-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}.anime-card{border:1px solid var(--line);border-radius:13px;background:#142122;padding:18px;min-width:0}.anime-card h3{font-size:18px;margin:0 0 18px;line-height:1.4;overflow-wrap:anywhere}.anime-version{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:14px 0;border-top:1px solid var(--line)}.anime-version strong{font-size:12px;overflow-wrap:anywhere}.anime-version select{min-width:80px;max-width:150px}.anime-language{font-size:10px;border:1px solid #526346;border-radius:20px;padding:5px 8px;color:var(--accent)}#anime-source-settings{margin-top:24px;font-size:13px;line-height:1.6}#anime-source-settings summary{cursor:pointer}#anime-source-form{display:grid;gap:8px;max-width:650px;margin-top:20px}#anime-source-form .hint{margin:0 0 8px}#anime-source-form .choice{white-space:normal}#anime-source-form code{overflow-wrap:anywhere}.anime-search .url-row button{white-space:nowrap}#series-language{margin:8px 0 15px}@media(max-width:650px){#anime-results{grid-template-columns:1fr}.anime-search{padding:18px}.anime-search .url-row{flex-wrap:wrap}.anime-search .url-row input{flex-basis:100%}.anime-search .url-row button{flex:1}.anime-options{gap:8px}.anime-options .choice{flex-basis:100%}.anime-version button{min-height:44px}.anime-source-state a{min-height:36px}}
-.vlc-page{padding:42px 0;max-width:760px}.vlc-page h1{font-size:clamp(28px,5vw,48px);letter-spacing:-1px;overflow-wrap:anywhere}.vlc-page p{line-height:1.7}.vlc-actions{display:flex;flex-wrap:wrap;gap:10px;margin:24px 0}.vlc-actions a,#player-body>a{display:inline-flex;align-items:center;border-radius:9px;padding:12px 17px;font-size:13px;font-weight:600;min-height:44px}.vlc-actions [hidden]{display:none}#vlc-url{margin:9px 0 12px}#vlc-status{color:var(--accent);font-size:13px}#player-body>a{margin-top:14px}
-/* Main navigation and compact library. */
-.app-navigation{position:sticky;top:0;z-index:20;display:flex;align-items:stretch;gap:6px;padding:12px 0;background:#10191bf5;backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}.app-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex:3;min-width:0}.editor-nav{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 6px;border:1px solid var(--line);border-radius:9px;font-size:13px;color:#d7e1da;text-align:center}.editor-nav:hover{background:#263732}.editor-nav span{color:var(--accent)}.app-tabs button{min-height:48px;background:transparent;color:var(--muted);font-size:13px;border:1px solid transparent}.app-tabs button[aria-selected=true]{background:#d9f5a012;border-color:#70875b;color:var(--accent)}.app-tabs button span{display:inline-block;margin-left:4px;padding:2px 6px;background:#2e4034;border-radius:12px;font-size:10px}.app-tabs [hidden],.app-view[hidden]{display:none!important}.app-view{scroll-margin-top:78px}.app-view:focus{outline:none}.app-tabs button:focus-visible,summary:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.app-view .intro{padding:30px 0 24px}.app-view .intro h1{font-size:clamp(36px,5vw,54px);letter-spacing:-1.8px;margin-bottom:12px}.app-view .intro .eyebrow{margin-bottom:12px}.app-view .subtitle{margin:0}.view-heading{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:30px 0 24px}.view-heading h1{font-size:38px;letter-spacing:-1.3px;margin:0}.view-heading .eyebrow{margin-bottom:10px}.view-heading button{white-space:nowrap}.app-tools{padding:20px 0 32px;border-top:1px solid var(--line);margin-top:28px;color:var(--muted)}.app-tools>summary{cursor:pointer;font-size:13px;padding:10px 0}.app-tools .help{margin-top:16px}.tool-editor{display:inline-flex;min-height:44px;align-items:center;margin-top:12px;color:var(--accent);font-size:13px}.source-progress{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:14px;font-size:12px}.source-progress>summary{cursor:pointer;color:var(--muted)}#anime-progress-summary{color:var(--accent);font-size:11px}.anime-search>#anime-source-settings{border-top:1px solid var(--line);padding-top:18px}.anime-card-heading{display:flex;align-items:center;gap:12px;margin-bottom:18px}.anime-card-heading h3{margin:0}.anime-cover-initial{width:42px;height:50px;flex:none;border:1px solid #506249;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#344b38,#192f2c);color:var(--accent);font:24px Georgia,serif}.anime-version{gap:10px}.anime-version>button{background:var(--accent);color:#192619}.anime-version>a{margin-left:auto}.library-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:10px}.library-overview button{display:flex;flex-direction:column;align-items:start;gap:7px;padding:18px;background:#1b2829;border:1px solid var(--line);text-align:left;color:#edf3ef}.library-overview strong{font-size:28px;font-weight:500;color:var(--accent)}.library-overview span{font-size:12px;color:var(--muted)}#series-section{padding:24px 0 0}#series-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.series-card{margin:14px 0 0;min-width:0;background:#142122}.series-card h3{font-size:18px}.series-card>.actions{justify-content:start;margin-top:16px}.series-card .actions>a:not(.play-action){background:#293c31;color:#deecd9}.series-management{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.series-management>summary{color:var(--muted);font-size:12px;cursor:pointer;min-height:28px}.series-management>.actions{margin-top:12px;justify-content:start}.downloads-list{padding-top:30px}.job{grid-template-columns:38px minmax(0,1fr);padding:22px 0}.job>.actions{grid-column:2;justify-content:start}.job .actions>*{min-height:40px}.job[data-status=failed] .job-icon{background:#4b322d;color:#ffd6ad}.job .job-error{color:#e9bca9;line-height:1.7}.job-more{flex-basis:100%;min-width:0;color:var(--muted);margin-top:5px}.job-more>summary{font-size:12px;cursor:pointer;min-height:32px;padding:8px 0}.job-more>.actions{justify-content:start;margin-top:4px}.job-more .failure-detail{padding:12px;border-left:2px solid #806453;line-height:1.7}.job .actions a:not(.play-action){background:#293c31;color:#deecd9}.job .actions .play-action,.series-card .actions .play-action{background:var(--accent);color:#192619;font-weight:650}#library-message{color:var(--accent);font-size:13px;line-height:1.6}#library-message:empty{display:none}.episode-step-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:18px 0}.episode-step-heading .hint{margin:0}.episode-step-heading button{flex:none}#series-link-options{border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:16px}#series-link-options>summary{font-size:13px;color:var(--muted);cursor:pointer}#series-link-options>p{line-height:1.7}.series-output-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}.series-output-options>div{display:grid;gap:8px}.series-output-options select{min-width:0;width:100%}.single-composer{margin:24px 0}.series-composer>summary{font-weight:650;color:#edf3ef}.series-composer{scroll-margin-top:80px}#series-preview{margin-top:20px}#series-name{margin-bottom:12px}#queue-series{width:100%;margin-top:16px;min-height:48px}
-@media(max-width:650px){header{height:78px}.app-tabs{gap:4px}.app-tabs button{padding:11px 6px;font-size:12px}.app-view .intro{padding:26px 0 20px}.app-view .intro h1{font-size:38px}.app-view .intro .eyebrow{font-size:9px;letter-spacing:1.6px}.app-view .subtitle{font-size:13px}.view-heading{padding:26px 0 20px;gap:10px}.view-heading h1{font-size:32px}.view-heading .eyebrow{font-size:9px;letter-spacing:1.3px}.view-heading button{padding:11px 12px}.library-overview{gap:7px}.library-overview button{padding:13px 10px}.library-overview strong{font-size:25px}.library-overview span{font-size:10px;line-height:1.4}.collection-heading{flex-wrap:wrap;gap:8px}#storage{margin:0}#series-groups{grid-template-columns:1fr;gap:4px}.series-card .actions>*{flex:0 1 auto}.series-card>.actions>.play-action{flex-basis:100%;text-align:center;display:flex;justify-content:center;align-items:center}.episode-step-heading{flex-wrap:wrap}.episode-step-heading button{min-height:40px}.job{grid-template-columns:30px minmax(0,1fr);gap:10px}.job-icon{padding:8px 4px}.job h3{font-size:15px;line-height:1.5}.job>.actions{gap:7px}.job .actions button,.job .actions a{padding:10px 11px}.anime-search .section-label{margin-bottom:18px}.anime-search .section-label h2{font-size:16px}.anime-search .step{font-size:9px}.anime-card{padding:16px}.anime-version>button{min-height:44px}.source-progress{padding:12px}#episode-list{max-height:44dvh}.single-composer{padding:18px}.app-tools{margin-top:24px}.source-progress #anime-source-status .anime-source-state{gap:7px}.series-output-options{gap:8px}.series-output-options select{font-size:12px}.series-composer .series-range{align-items:center}.series-range label{max-width:110px}}
-.connection-notice{color:#e9bca9;font-size:13px;line-height:1.6;padding:12px 14px;border:1px solid #65483b;border-radius:9px}.connection-notice:empty{display:none}
-
-#collection-title,.collection-heading,#anime-results,#browser-playback,#source-bookmarks,#diagnostics-help{scroll-margin-top:84px}
-
-/* General media entry points: the link form stays first. */
-.view-heading .subtitle{margin:10px 0 0}.single-composer{margin:0 0 22px}.download-options{margin-top:20px;border-top:1px solid var(--line);padding-top:14px}.download-options>summary,.batch-extra-options>summary{cursor:pointer;font-size:12px;color:var(--muted);padding:5px 0}.download-options>.choice{margin-top:12px}.download-options .hint{margin-bottom:0}.batch-extra-options{margin:14px 0}.batch-extra-options label{display:block;margin-top:10px}.batch-extra-options .hint{line-height:1.7}.series-composer .choice{white-space:normal}#view-add .view-heading h1{font-size:clamp(29px,4.5vw,42px);line-height:1.2}.app-view .intro h1{font-size:clamp(32px,4.5vw,42px);line-height:1.2}.app-view .view-heading h1{letter-spacing:-1px}#anime-compatibility{margin-top:20px}.episode-step-heading [hidden]{display:none}.view-heading{align-items:flex-start}.view-heading>button{margin-top:4px}
-@media(max-width:650px){.app-navigation{gap:4px}.editor-nav{font-size:11px;line-height:1.35}.editor-nav span{display:none}.app-tabs button{font-size:11px;padding:10px 4px}.app-tabs button span{display:none}.view-heading .subtitle{font-size:12px;line-height:1.6}.single-composer .section-label{margin-bottom:18px}.download-options>summary{min-height:32px}.app-view .intro h1{font-size:32px}.view-heading h1{font-size:32px}}
-
-.editor-intro{padding:32px 0 24px}.editor-intro h1{font-size:clamp(32px,4.5vw,42px);letter-spacing:-1px;line-height:1.2}
-
-.downloads-list .toolbar{flex-wrap:wrap}.library-filter-details{flex-basis:100%;font-size:12px;color:var(--muted)}.library-filter-details>summary{cursor:pointer;min-height:28px;padding:4px 0}.library-filter-details select{margin-top:8px;min-height:40px;padding:8px}
-
-/* The overview shows one card per batch. Opening it replaces the overview. */
-#list-label { font-weight: 650 }
-#series-action-status:empty { display:none }
-#series-groups { align-items:start }
-.series-card { padding:18px; background:linear-gradient(135deg,#1d312e,#142122 75%); border-color:#38504a }
-.collection-meta { display:flex; align-items:center; justify-content:space-between; color:var(--muted); font-size:12px }
-.collection-meta span:first-child { text-transform:uppercase; font-size:10px; font-weight:650; letter-spacing:1.6px; color:var(--accent) }
-.series-card h3 { margin:12px 0 16px; font-weight:650; font-size:20px }
-.series-card progress { display:block; width:100%; height:5px; border:none; border-radius:8px; overflow:hidden; background:#344842; accent-color:var(--accent) }
-.series-card progress::-webkit-progress-bar { background:#344842 }
-.series-card progress::-webkit-progress-value { background:var(--accent); border-radius:8px }
-.series-card p { font-size:12px; line-height:1.5; overflow-wrap:anywhere }
-.series-card .actions a, #continuous-status .actions a { display:inline-flex;align-items:center;justify-content:center }
-.series-card .actions>* { font-size:12px; text-align:center }
-.series-card>.actions { flex-wrap:wrap }
-.series-card>.actions>.play-action { flex:1 1 auto }
-.series-card .actions .danger { color:#ffb7a4; background:#422e2a }
-.series-management>summary { padding-block:6px; min-height:36px; font-size:13px }
-.inside-collection #series-groups { grid-template-columns:minmax(0,1fr) }
-.inside-collection #series-section { padding-top:0 }
-.inside-collection #series-filter { padding-top:16px; margin:0 }
-.inside-collection .series-card h3 { font-family:Georgia,serif; font-weight:400; font-size:clamp(24px,5vw,34px) }
-.inside-collection .series-card>.actions>* { flex:1 1 130px }
-.inside-collection .series-card .next-item { color:var(--accent) }
-.inside-collection .job-icon { font-size:13px; font-weight:650; font-variant-numeric:tabular-nums }
-.inside-collection .job .source-badge { font-size:11px }
-.inside-collection .job.watched .job-icon { color:#192619; background:var(--accent) }
-.inside-collection .job.watched h3 { color:var(--muted) }
-.episode-label { display:block; text-align:left; background:none; padding:5px 0; overflow-wrap:anywhere }
-#continuous-status { border:1px solid #648264; background:#1f322b; border-radius:14px; margin-top:16px; padding:16px; scroll-margin-top:92px }
-#continuous-status h3 { margin:0; overflow-wrap:anywhere }
-#continuous-status p, #continuous-dialog p { color:#c6d6cb; font-size:13px; line-height:1.6 }
-#continuous-status .actions { justify-content:flex-start }
-#continuous-status .actions>* { min-height:44px }
-#continuous-status a:not(.play-action) { color:var(--accent); background:transparent }
-#continuous-dialog { max-width:440px }
-#continuous-form select { width:100%;display:block;margin:6px 0 14px;font-size:14px }
-#continuous-form .primary { width:100% }
-#continuous-form #continuous-error { color:#ffb7a4 }
-@media(max-width:650px) {
-  .series-card>.actions>* { flex:1 1 auto; padding:10px 9px }
-  .series-card>.actions>.play-action { flex-basis:auto }
-  .series-card { padding:15px }
-  .job .actions>* { min-height:44px }
+/* Page and shared controls. The editor and VLC handoff use these too. */
+:root {
+  --gutter: 36px;
+  --inset: 26px;
+  --gap: 12px;
+  --field-height: 46px;
+  --tab-height: 48px;
+  --nav-pad: 10px;
 }
-.library-search { display:flex; gap:8px; margin-top:16px }
-.library-search input[type=search] { flex:1; min-width:0; width:auto; font-size:13px; min-height:44px }
-#library-toggle[aria-expanded=true] { color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent) }
-#library-options { align-items:center; margin:12px 0; gap:10px; flex-wrap:wrap }
-#library-options .library-filter-details { flex-basis:auto }
-#library-options .search-tools { width:auto }
-#library-options .library-filter-details summary { padding:8px 0 }
-#library-options .library-filter-details[open] { width:100% }
-#library-options .library-filter-details select { width:100% }
-.inside-collection .downloads-list { padding-top:20px }
-.inside-collection .job { padding:16px 0 }
-.inside-collection .job-more { margin-top:0 }
-.inside-collection .job-more summary { min-height:28px; padding:5px 0 }
-.inside-collection .job p { margin:3px 0 }
-.inside-collection .job h3 { margin:0 0 4px }
-.inside-collection .job .source-badge { margin-bottom:4px }
-.inside-collection .job>.actions { row-gap:4px }
-#series-filter button { min-height:44px }
-#view-library { scroll-margin-top:80px }
+@media (max-width: 760px) {
+  :root { --gutter: 16px; --inset: 16px; --gap: 8px; --tab-height: 56px; --nav-pad: 7px }
+}
+@media (max-width: 379px) {
+  :root { --gutter: 12px }
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0 }
+.shell {
+  margin: auto; max-width: 1060px;
+  padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
+           env(safe-area-inset-bottom) max(var(--gutter), env(safe-area-inset-left));
+}
+h2, h3 { margin: 0; overflow-wrap: anywhere }
+h2 { font-size: 18px; letter-spacing: -.4px }
+h3 { font-size: 16px; font-weight: 600; line-height: 1.4 }
+p, code { overflow-wrap: anywhere }
+a { color: inherit; text-decoration: none }
+button, a, summary, select, label { touch-action: manipulation }
+button, summary, select, .choice { cursor: pointer }
+button:hover, a:hover { filter: brightness(1.12) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 1px }
+.eyebrow { font-size: 10px; letter-spacing: 2.3px; font-weight: 650; color: var(--accent); margin: 0 0 8px }
+.hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6 }
+[role=status]:empty, [role=alert]:empty { display: none }
+[role=status], [role=alert] { font-size: 13px; line-height: 1.55; color: var(--accent); margin: 12px 0 0 }
+footer {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 10px; color: var(--muted);
+  border-top: 1px solid var(--line); padding: 24px 0 35px;
+}
+footer span:first-child { letter-spacing: 2px }
+
+input, textarea, button, select { font: inherit }
+label, legend { color: #d4deef; font-size: 13px; line-height: 1.45; font-weight: 550; padding: 0 }
+input:not([type=checkbox], [type=radio], [type=file], [type=range]), select, textarea {
+  display: block; width: 100%; min-width: 0; min-height: var(--field-height); padding: 10px 12px;
+  font-size: 14px; font-weight: 400; line-height: 1.45; color: var(--ink); background: var(--field);
+  border: 1px solid var(--field-line); border-radius: 11px;
+}
+select { padding-inline-end: 6px; text-overflow: ellipsis }
+textarea { resize: vertical }
+input::placeholder, textarea::placeholder { color: #90a2ba }
+input[type=radio], input[type=checkbox] {
+  margin: 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--accent);
+}
+button, .actions a, .file-button, .vlc-actions a, .diagnostics-actions a, #player-body > a {
+  display: inline-flex; justify-content: center; align-items: center; text-align: center; gap: 8px;
+  max-width: 100%; min-height: 44px; padding: 10px 16px; border: 0; border-radius: 11px;
+  font-size: 13px; font-weight: 600; line-height: 1.35; background: var(--raised); color: #e4edf9;
+}
+button:disabled { opacity: .55; cursor: default }
+.primary, .actions .play-action, .vlc-actions .primary, .anime-version button, #player-body > a {
+  background: var(--accent); color: #092421; font-weight: 700;
+}
+button.danger { color: #ffb7a4; background: #422e2a }
+.choice {
+  display: flex; align-items: center; gap: 8px; min-height: var(--field-height); padding: 10px 12px;
+  border: 1px solid #394960; border-radius: 11px; background: var(--field);
+}
+.choice:has(input:checked) { color: var(--accent); background: #143237; border-color: #4d9787 }
+.choice small { color: var(--muted); font-size: 10px }
+.actions, .diagnostics-actions, .vlc-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.actions :is(button, a) { font-size: 12px; padding: 9px 12px; border-radius: 10px }
+.composer, .series-card, .help, dialog, .inspector-panel, .preview-panel, .sequencer {
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 18px; padding: var(--inset);
+}
+.composer { margin-bottom: 14px }
+
+/* Keep the whole disclosure row tappable, including when a title wraps. */
+summary {
+  position: relative; display: block; list-style: none; min-height: 44px; padding: 12px 26px 12px 0;
+  font-size: 13px; font-weight: 550; line-height: 1.5; color: #c2cfe2; overflow-wrap: anywhere;
+}
+summary::-webkit-details-marker { display: none }
+summary::after {
+  content: ""; position: absolute; right: 5px; top: 50%; width: 7px; height: 7px;
+  border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: translateY(-70%) rotate(45deg);
+}
+details[open] > summary::after { transform: translateY(-25%) rotate(225deg) }
+.help, .source-progress, #series-link-options { padding-block: 5px; border-radius: 14px; margin-bottom: 12px }
+.help[open], .source-progress[open], #series-link-options[open] { padding-bottom: 16px }
+.help, #anime-source-settings { font-size: 13px; line-height: 1.65 }
+.help > summary, .app-tools > summary, #anime-source-settings > summary { color: #dbe6f4; font-size: 14px; font-weight: 600 }
+.help p { color: var(--muted); max-width: 760px }
+.help summary + p, #anime-source-settings > summary + p { margin-top: 4px }
+.help p:last-child { margin-bottom: 0 }
+.app-tools { margin: 24px 0; padding-top: 12px; border-top: 1px solid var(--line) }
+.app-tools > summary { margin-bottom: 8px }
+#download-speed label { display: block; margin: 8px 0 }
+#parallel-downloads { max-width: 26rem }
+#series-status, #series-action-status, #source-status, #replace-source-status { color: var(--accent); white-space: pre-wrap }
+
+/* All four destinations share the same track width and icon baseline. */
+:root:has(.app-navigation) {
+  scroll-padding-top: calc(var(--tab-height) + 2 * var(--nav-pad) + env(safe-area-inset-top));
+}
+.app-view [id], #app-tools [id] { scroll-margin-top: 10px }
+.app-navigation {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px;
+  position: sticky; z-index: 20; top: 0; padding: calc(var(--nav-pad) + env(safe-area-inset-top)) 0 var(--nav-pad);
+  background: #0b111df5; backdrop-filter: blur(14px);
+}
+.app-tabs { grid-column: span 3; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: inherit }
+.app-tabs button, .editor-nav {
+  display: flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid transparent;
+  min-height: var(--tab-height); padding: 8px; background: transparent; border-radius: 12px;
+  color: #b1bed0; font-weight: 600; font-size: 14px; line-height: 1.35;
+}
+.app-tabs button[aria-selected=true] { color: var(--accent); background: #143237; border-color: #26504d }
+.app-tabs button span { color: var(--accent); background: #224542; padding: 2px 6px; border-radius: 12px; font-size: 10px }
+.editor-nav:hover, .app-tabs button[aria-selected=false]:hover { background: var(--surface) }
+.app-view { display: flow-root; padding-top: 6px }
+.app-view:focus { outline: none }
+.connection-notice { color: #e9bca9; padding: 12px 14px; border: 1px solid #65483b; border-radius: 9px }
+@media (max-width: 760px) {
+  .app-navigation { gap: 4px }
+  .app-tabs button, .editor-nav { flex-direction: column; font-size: 12px; gap: 4px; padding: 6px 2px }
+  .app-tabs button span { display: none }
+}
+
+/* Download and shared form rows. */
+.url-row, .library-search { display: flex; gap: 8px; margin-top: 8px }
+.url-row input, .library-search input { flex: 1 1 0 }
+.url-row button, .library-search button { flex: none }
+#submit, #anime-submit, #queue-series { min-height: var(--field-height); font-size: 14px }
+#submit .icon, #anime-submit .icon { width: 17px }
+.options, .series-range, .series-output-options, .search-filters {
+  display: grid; align-items: end; gap: var(--gap); margin-top: 18px;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.options { grid-template-columns: minmax(0,1.55fr) repeat(2,minmax(0,1fr)) }
+.options fieldset {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
+  min-width: 0; padding: 0; margin: 0; border: 0;
+}
+legend { margin-bottom: 8px }
+.quality, .series-output-options > div, .search-filters label, .series-range label { display: grid; min-width: 0; gap: 8px }
+.download-options, #anime-source-settings, .series-management {
+  border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; margin-bottom: -10px;
+}
+.download-options[open], #anime-source-settings[open], .series-management[open] { margin-bottom: 0 }
+.download-options .choice { margin-top: 4px }
+#series-import > summary { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 15px }
+#series-import > summary .icon { color: var(--accent) }
+.episode-step-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px }
+.episode-step-heading .hint { flex: 1 1 260px; margin: 0 }
+#series-link-options, .source-progress { border: 1px solid var(--line); padding-inline: 14px; border-radius: 11px }
+#series-link-options { margin: 0 }
+.batch-extra-options { margin: 8px 0 12px }
+.batch-extra-options label, .series-composer label[for] { display: block }
+#series-text, #series-name, #series-language { margin-top: 8px }
+#preview-series { margin-top: 12px }
+#series-preview { margin-top: 16px }
+.series-range { grid-template-columns: auto auto repeat(2,minmax(0,1fr)) auto }
+.series-range button { min-height: var(--field-height) }
+#episode-count { margin: 14px 0 8px }
+#episode-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--line); border-radius: 11px; margin-bottom: 14px }
+.episode-row { padding: 12px; overflow-wrap: anywhere }
+.episode-row + .episode-row { border-top: 1px solid var(--line) }
+.episode-row > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); max-width: 100% }
+.episode-row details { border-top: 1px solid var(--line); margin-bottom: -6px }
+.episode-row details[open] { margin-bottom: 0 }
+.episode-row textarea { margin-top: 8px }
+.series-output-options { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) }
+#queue-series { margin-top: 14px; width: 100% }
+@media (max-width: 760px) {
+  .options, .series-range { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 14px }
+  .options fieldset, #range-episodes { grid-column: 1 / -1 }
+  #series-import > summary { font-size: 13px }
+  .choice { padding-inline: 10px; gap: 7px }
+  .series-output-options select { font-size: 13px; padding-inline-start: 8px }
+}
+@media (max-width: 520px) {
+  .series-composer .url-row { flex-direction: column }
+  .series-composer .url-row input { flex: auto }
+  #preview-series { width: 100% }
+}
+@media (max-width: 419px) {
+  .options { grid-template-columns: minmax(0,1fr) }
+  .series-range button { font-size: 12px; padding-inline: 8px }
+}
+@media (max-width: 359px) {
+  .series-output-options { grid-template-columns: minmax(0,1fr) }
+  .options .choice { padding-inline: 8px; gap: 5px }
+}
+
+/* Library, queue and collection actions. */
+.library-overview {
+  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--gap);
+}
+.library-overview button {
+  flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left;
+  padding: 18px; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+}
+.library-overview strong { color: var(--accent); font-weight: 650; line-height: 1; font-size: 28px; font-variant-numeric: tabular-nums }
+.library-overview button:nth-child(2) strong { color: #afa7ff }
+.library-overview button:nth-child(3) strong { color: #ffbc8b }
+.library-overview span { color: #c9d6eb; font-size: 12px }
+.library-search { margin-top: 16px }
+#library-toggle[aria-expanded=true] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.toolbar {
+  display: grid; grid-template-columns: minmax(0,2.5fr) repeat(2,minmax(0,1fr)); gap: var(--gap); margin: 12px 0;
+  border-radius: 14px; border: 1px solid var(--line); padding: 10px; background: var(--surface);
+}
+.filters { display: flex; gap: 4px; flex-wrap: wrap }
+.filters button { flex: 1 0 auto; background: transparent; color: var(--muted); padding-inline: 12px }
+.filters button[aria-pressed=true] { background: var(--raised); color: #e4edf9 }
+.queue-bar, .collection-heading, .collection-meta {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
+}
+.queue-bar { padding: 12px 0; border-bottom: 1px solid var(--line) }
+#queue-summary { margin: 0; color: var(--muted); font-size: 12px }
+#pause-queue { flex: none }
+#load-more { display: flex; margin: 20px auto }
+.collection { padding: 24px 0 12px }
+.collection-heading { flex-wrap: wrap; row-gap: 4px }
+.collection-heading .hint { margin: 0 }
+.collection h2 { font-size: 20px; letter-spacing: -.5px }
+#collection-title { display: flex; align-items: center; gap: 10px }
+#list-label { font-weight: 650 }
+#count { font-size: 12px; font-weight: 600; background: var(--raised); border-radius: 20px; padding: 4px 8px }
+#series-groups { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 14px; align-items: start }
+.series-card { min-width: 0; padding: 18px; border-radius: 15px }
+.collection-meta { color: var(--muted); font-size: 12px; flex-wrap: wrap }
+.collection-meta > span:first-child {
+  display: flex; align-items: center; gap: 10px;
+  text-transform: uppercase; font-size: 10px; font-weight: 650; letter-spacing: 1.6px; color: var(--accent);
+}
+.auto-badge, .anime-language { padding: 5px 9px; border-radius: 7px; background: #19363b; color: var(--accent); font-size: 12px }
+.auto-badge { letter-spacing: .3px; text-transform: none; font-size: 11px }
+progress { display: block; width: 100%; accent-color: var(--accent) }
+.series-card progress, .job progress { height: 5px; border: none; border-radius: 8px; overflow: hidden; background: #33425c }
+.series-card progress::-webkit-progress-bar { background: #33425c }
+.series-card progress::-webkit-progress-value { background: var(--accent); border-radius: 8px }
+.series-card p, .job p { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 9px 0 0 }
+.series-card > .actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); margin-top: 14px }
+.series-management { margin-top: 14px }
+.series-management > .actions { margin-top: 6px }
+.inside-collection #series-groups { grid-template-columns: minmax(0,1fr) }
+.inside-collection #series-section { padding: 0 }
+.inside-collection .series-card > .actions { max-width: 480px }
+.series-card .next-item, .job .status { color: var(--accent) }
+#series-filter { margin-top: 6px }
+#all-downloads .icon { width: 16px }
+#library-message:not(:empty) + #series-filter { margin-top: 12px }
+#connection { color: #f3c193 }
+#empty { margin-top: 16px; text-align: center; padding: 28px 15px; border: 1px dashed var(--field-line); border-radius: 13px }
+#empty p { font-size: 13px; color: var(--muted) }
+.empty-icon, .job-icon { display: grid; place-items: center; background: var(--raised); color: var(--accent); border-radius: 10px }
+.empty-icon { width: 46px; height: 46px; margin: 0 auto 14px }
+.job {
+  display: grid; grid-template-columns: 40px minmax(0,1fr); align-items: start; gap: 12px;
+  padding: 18px 0 10px; border-bottom: 1px solid var(--line);
+}
+.job-icon { height: 40px; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums }
+.job-icon .icon { width: 19px; height: 19px }
+.job.watched .job-icon { color: #052820; background: var(--accent) }
+.job.watched h3 { color: var(--muted) }
+.job[data-status=failed] .job-icon { background: #4b322d; color: #ffd6ad }
+.episode-label { display: block; text-align: left; background: none; padding: 5px 0; color: var(--accent); overflow-wrap: anywhere }
+.source-badge {
+  display: block; overflow-wrap: anywhere; font-size: 11px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--accent); margin-bottom: 4px;
+}
+.job p { margin: 4px 0 0; white-space: pre-wrap }
+.job .job-error { color: #e9bca9; line-height: 1.65 }
+.job progress { margin-top: 10px }
+.job > .actions { grid-column: 2; row-gap: 4px }
+.job-more { flex-basis: 100%; min-width: 0 }
+.job-more > .actions { margin-block: 8px }
+.job-more .failure-detail { padding: 12px; border-left: 2px solid #806453; line-height: 1.7 }
+.job-more summary { max-width: 160px }
+#continuous-status {
+  border: 1px solid #33897b; background: #163438; border-radius: 14px; padding: 16px; color: var(--ink);
+}
+@media (max-width: 860px) {
+  .toolbar { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) }
+  .filters { grid-column: 1 / -1 }
+}
+@media (max-width: 760px) {
+  .library-overview button { padding: 13px 10px }
+  .library-overview span { font-size: 11px }
+  .library-overview strong { font-size: 25px }
+  .filters button { padding-inline: 6px; font-size: 12px }
+  .toolbar select { font-size: 13px; padding-inline: 8px 4px }
+  #series-groups { grid-template-columns: minmax(0,1fr) }
+  .series-card { padding: 15px }
+  .series-card > .actions > * { padding-inline: 8px }
+  .job { grid-template-columns: 36px minmax(0,1fr); column-gap: 10px }
+  .job-icon { height: 36px }
+  .job > .actions { grid-column: 1 / -1 }
+  .job-more summary { max-width: none }
+}
+@media (max-width: 520px) {
+  .series-management > .actions, .job-more > .actions, .diagnostics-actions {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+  .actions :is(button, a), .diagnostics-actions > * { padding-inline: 9px }
+  .job > .actions > :is(button, a) { flex: 1 1 auto }
+  .job-more > .actions > :last-child:nth-child(odd), .series-management > .actions > :last-child:nth-child(odd) { grid-column: 1 / -1 }
+}
+@media (max-width: 379px) {
+  .library-overview button { padding: 12px 8px }
+  .library-overview span { font-size: 10px }
+  #library-options { padding: 8px }
+  .filters { gap: 2px }
+  .filters button { padding-inline: 5px }
+}
+
+/* Search, search results and source settings. */
+#anime-query { width: 0 }
+.search-filters { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) }
+.anime-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
+#anime-form .anime-options:not(:has(> :not([hidden]))) { display: none }
+.result-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#anime-status { margin: 14px 0 6px }
+#anime-refresh { margin-top: 8px; padding: 0; width: 44px; flex: none; color: var(--accent); background: transparent }
+.source-progress { margin: 8px 0 0; padding-block: 0; font-size: 12px }
+#anime-progress-summary { color: var(--accent) }
+.anime-source-state {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  font-size: 13px; padding-top: 8px; border-top: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.anime-source-state .hint { flex: 1 1 180px; margin: 0; color: #cad4e6 }
+.anime-version a, .anime-source-state a {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--accent); font-size: 12px;
+}
+.anime-version a .icon, .anime-source-state a .icon { width: 14px; height: 14px }
+#anime-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 18px }
+#anime-results:empty { display: none }
+#anime-results[aria-busy=true]:empty { display: block; height: 3px; background: var(--accent); opacity: .7 }
+.anime-card { border: 1px solid var(--line); border-radius: 13px; background: var(--field); padding: 18px; min-width: 0 }
+.anime-version {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 14px 0; border-top: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere;
+}
+.anime-version:last-child { padding-bottom: 0 }
+.shared-track { flex-basis: 100%; color: var(--muted); line-height: 1.5 }
+.anime-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100% }
+.anime-actions select { width: auto; min-width: 78px; min-height: 44px }
+.anime-actions a { margin-left: auto; color: #c9d6eb }
+.anime-empty { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap }
+.anime-empty p { margin: 0; flex-basis: 100%; font-size: 14px }
+#anime-source-count { color: var(--muted); font-weight: 400 }
+.source-row {
+  display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; margin: 12px 0;
+}
+.source-row :is(label, a) { min-width: 0; overflow-wrap: anywhere }
+.source-row a { display: flex; min-height: 44px; align-items: center; color: var(--accent) }
+#anime-chia { color: var(--accent); width: 100%; margin: 4px 0 0 }
+#anime-source-form, #source-form, #replace-source-form {
+  display: grid; grid-template-columns: minmax(0,1fr); justify-items: start;
+  gap: 8px; max-width: 650px; margin-top: 20px;
+}
+:is(#anime-source-form, #source-form, #replace-source-form) label:not(:first-child) { margin-top: 6px }
+:is(#anime-source-form, #source-form, #replace-source-form) .choice { width: 100% }
+#anime-source-form .hint, #anime-source-form .anime-options { margin-top: 0 }
+@media (max-width: 760px) {
+  #anime-results { grid-template-columns: minmax(0,1fr) }
+  .anime-card { padding: 13px }
+  .anime-version { gap: 8px }
+  .source-row button, .anime-version button { font-size: 12px; padding-inline: 11px }
+}
+@media (max-width: 520px) {
+  .anime-search .url-row { flex-wrap: wrap }
+  #anime-cancel { flex-basis: 100% }
+  #anime-submit { font-size: 13px; padding-inline: 12px; gap: 6px }
+  .search-filters select { font-size: 13px; padding-inline: 8px 4px }
+  .anime-options > * { flex: 1 1 auto }
+  #source-form > button, #replace-source-form > button { width: 100% }
+  #saved-sources .source-row { grid-template-columns: repeat(2,minmax(0,1fr)) }
+  #saved-sources a { grid-column: 1 / -1 }
+}
+@media (max-width: 379px) {
+  #anime-submit .icon { display: none }
+  .search-filters { grid-template-columns: minmax(0,1fr) }
+  .source-row button { padding-inline: 8px }
+  .source-row .choice { font-size: 12px; padding-inline: 8px }
+}
+
+/* Dialogs and the standalone VLC handoff. */
+dialog { width: min(740px,calc(100% - 28px)); max-height: 90dvh }
+dialog::backdrop { background: #000b }
+dialog p, #continuous-status p { color: #cad4e6; font-size: 13px; line-height: 1.6 }
+.player-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px }
+.player-heading button { flex: none }
+#player-body video { width: 100%; max-height: 65dvh; background: #000; border-radius: 10px }
+#player-body audio, #continuous-form .primary { width: 100% }
+#continuous-form .primary { margin-top: 16px }
+#player-body > a { margin-top: 14px }
+#continuous-dialog { max-width: 440px }
+#continuous-form select { margin: 6px 0 14px }
+#continuous-error { color: #ffb7a4 }
+#diagnostics-report { height: 38dvh; min-height: 160px; margin: 8px 0 14px; font: 12px/1.55 monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+#diagnostics-status { margin-bottom: 14px }
+.vlc-page { padding: 36px 0; max-width: 760px; margin: auto }
+.vlc-page h1 { overflow-wrap: anywhere }
+.vlc-page p { line-height: 1.7 }
+.vlc-actions { margin: 20px 0 }
+#vlc-url { margin: 8px 0 12px }
+#vlc-subtitles { margin-top: 24px }
+@media (max-width: 520px) {
+  .vlc-page { padding: 24px 0; font-size: 14px }
+  .vlc-actions > a { flex: 1 1 0; padding-inline: 10px }
+  #vlc-copy { width: 100% }
+}

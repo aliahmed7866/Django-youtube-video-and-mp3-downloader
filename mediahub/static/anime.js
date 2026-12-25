@@ -63,14 +63,16 @@ function renderAnime() {
       if(choices.includes(animeChoices.get(choiceKey)))choice.value=animeChoices.get(choiceKey);
       if(choices.includes(language)){choice.value=language;choice.disabled=true;}
       choice.onchange=()=>animeChoices.set(choiceKey,choice.value);
-      if(choices.length>1)row.append(choice);
+      const actions = node('div', '', 'anime-actions');
+      if(choices.length>1)actions.append(choice);
       const button=node('button','Find episodes','secondary');button.type='button';button.disabled=animeOpening;
       button.onclick=async()=>{
         if(animeOpening)return;animeOpening=true;
         for(const b of document.querySelectorAll('#anime-results button'))b.disabled=true;
         try{await animeEpisodes(version.episodes_url || version.url,group.title,choice.value);}finally{animeOpening=false;animeRenderKey='';renderAnime();}
       };
-      row.append(button,animeLink(version.url,'Open source'));card.append(row);
+      actions.append(button,animeLink(version.url,'Open source'));
+      row.append(actions);card.append(row);
     }
     $('#anime-results').append(card);
   }
