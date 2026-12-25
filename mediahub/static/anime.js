@@ -1,10 +1,11 @@
 'use strict';
 let animeJob = null, animePoll = 0, animeProviders = [], animeBusy = false, animeOpening = false;
-let animeRenderKey='', selectedSource='';
+let animeRenderKey='', selectedSource='', animeInstance='', animeStarting='';
+const animeReconnectDelays = [2000, 4000, 8000];
 const animeChoices=new Map();
 function animePreferences() {
   try { localStorage.setItem('mediahub-anime', JSON.stringify({query:$('#anime-query').value,
-    source:selectedSource,language:$('#anime-language').value,unknown:$('#anime-unknown').checked,job:animeJob?.id})); } catch {}
+    source:selectedSource,language:$('#anime-language').value,unknown:$('#anime-unknown').checked,job:animeJob?.id || animeStarting || undefined})); } catch {}
 }
 function animeLink(url, label) {
   const link=node('a',label);link.append(icon('external'));link.href=url;link.target='_blank';link.rel='noopener noreferrer';return link;
@@ -103,20 +104,98 @@ function renderAnime() {
 function animeRunning(value) {
   animeBusy=value;$('#anime-source').disabled=value;$('#anime-submit').disabled=$('#anime-refresh').disabled=value;$('#anime-cancel').hidden=!value;
 }
+// Retry local connectivity separately from the source's own retry budget.
+// Only replay a search POST if this server can recover it by request ID.
+async function animeRequest(sequence, path, payload) {
+  for (let attempt=0; sequence===animePoll; attempt++) {
+    try {
+      return await api(path, payload ? 'POST' : 'GET', payload, 6000);
+    } catch (error) {
+      if (sequence!==animePoll) return;
+      if (!error.connection || (payload && !payload.request_id) || attempt===animeReconnectDelays.length) throw error;
+      $('#anime-status').textContent='Reconnecting to Media Hub · Retry '+(attempt+1)+' of 3…';
+      animeRenderKey='';
+      await new Promise(resolve=>setTimeout(resolve,animeReconnectDelays[attempt]));
+    }
+  }
+}
+function animeInterrupted(error, submission) {
+  animeRunning(false);
+  animeStarting='';
+  $('#anime-results').setAttribute('aria-busy','false');
+  $('#anime-status').textContent=error.message;
+  $('#anime-refresh').hidden=true;
+  if (error.restarted || error.status===404) {
+    animeJob=null;
+    animePreferences();
+    loadAnimeSources();
+  }
+  if (!error.connection) return;
+  const resume=animeJob && !animeJob.done && animeJob.id;
+  const actions=node('div','','anime-empty');
+  const retry=node('button',resume?'Reconnect to search':'Retry search','secondary');
+  retry.type='button';
+  retry.onclick=()=>{
+    if (animeBusy) return;
+    actions.remove();
+    if (resume) {
+      animeRunning(true);
+      animeRenderKey='';
+      pollAnime(resume,++animePoll);
+    } else searchAnime(true,submission);
+  };
+  actions.append(retry);
+  if (submission) {
+    for (const source of animeProviders.filter(p=>p.enabled && (!submission.source_id || submission.source_id===p.id))) {
+      try {
+        const url=new URL(source.search_url.replace('{query}',encodeURIComponent(submission.query.trim())));
+        if (['https:','http:'].includes(url.protocol) && !url.username && !url.password) {
+          const link=animeLink(url.href,'Open '+source.name);
+          actions.append(link);
+        }
+      } catch { /* An invalid saved address is never a fallback link. */ }
+    }
+  }
+  $('#anime-results').prepend(actions);
+}
 async function pollAnime(id, sequence) {
+  if (sequence!==animePoll) return;
   try {
-    const value=await api(`/api/anime/search/${id}`);
+    const value=await animeRequest(sequence,'/api/anime/search/'+id);
     if(sequence!==animePoll)return;
     animeJob=value;animeRunning(!value.done);renderAnime();animePreferences();
     if(!value.done)setTimeout(()=>pollAnime(id,sequence),1000);
-  }catch(error){if(sequence===animePoll){animeRunning(false);$('#anime-status').textContent=error.message;
-    $('#anime-cancel').hidden=!animeJob||animeJob.done;$('#anime-refresh').hidden=false;}}
+  } catch(error) {
+    if(sequence===animePoll)animeInterrupted(error);
+  }
 }
-async function searchAnime(fresh=false) {
-  if(animeBusy)return;const sequence=++animePoll;animeRunning(true);$('#anime-cancel').hidden=true;animeChoices.clear();$('#anime-status').textContent='Starting source searches…';
-  try{animeJob=await api('/api/anime/search','POST',{query:$('#anime-query').value,source_id:selectedSource,fresh});
-    renderAnime();animePreferences();await pollAnime(animeJob.id,sequence);
-  }catch(error){animeRunning(false);$('#anime-status').textContent=error.message;}
+async function searchAnime(fresh=false,previousRequest=null) {
+  if(animeBusy)return;
+  const sequence=++animePoll;
+  const query=$('#anime-query').value;
+  const reuse=previousRequest?.request_id && previousRequest.query===query &&
+    previousRequest.source_id===selectedSource && previousRequest.search_instance===animeInstance;
+  const payload=reuse ? previousRequest : {query,source_id:selectedSource,fresh};
+  if (!reuse && animeInstance && crypto.randomUUID) {
+    payload.request_id=crypto.randomUUID().replaceAll('-','');
+    payload.search_instance=animeInstance;
+  }
+  animeStarting=payload.request_id || '';
+  animeJob=null;animeRenderKey='';animeChoices.clear();animeRunning(true);animePreferences();
+  $('#anime-cancel').hidden=!animeStarting;
+  $('#anime-results').replaceChildren();
+  $('#anime-results').setAttribute('aria-busy','true');
+  $('#anime-progress-details').hidden=$('#anime-refresh').hidden=true;
+  $('#anime-status').textContent='Starting source searches…';
+  try {
+    const value=await animeRequest(sequence,'/api/anime/search',payload);
+    if (sequence!==animePoll) return;
+    animeStarting='';animeJob=value;
+    animeRunning(!value.done);renderAnime();animePreferences();
+    if (!value.done) await pollAnime(value.id,sequence);
+  } catch(error) {
+    if (sequence===animePoll) animeInterrupted(error,payload);
+  }
 }
 $('#anime-form').onsubmit=event=>{event.preventDefault();searchAnime();};
 $('#anime-source').onchange=()=>{
@@ -129,9 +208,28 @@ $('#anime-source').onchange=()=>{
 };
 $('#anime-refresh').onclick=()=>searchAnime(true);
 $('#anime-cancel').onclick=async()=>{
-  if(!animeJob)return;$('#anime-cancel').disabled=true;
-  try{await api(`/api/anime/search/${animeJob.id}/cancel`,'POST',{});$('#anime-status').textContent='Stopping source searches…';pollAnime(animeJob.id,++animePoll);}
-  catch(error){$('#anime-status').textContent=error.message;}finally{$('#anime-cancel').disabled=false;}
+  const id=animeJob?.id || animeStarting;
+  if(!id)return;
+  const sequence=++animePoll;
+  animeStarting='';
+  $('#anime-cancel').disabled=true;
+  $('#anime-status').textContent='Stopping source searches…';
+  try {
+    const result=await api('/api/anime/search/'+id+'/cancel','POST',{},5000);
+    if (sequence!==animePoll) return;
+    if (result.ok) await pollAnime(id,sequence);
+    else {
+      animeRunning(false);
+      $('#anime-results').setAttribute('aria-busy','false');
+      $('#anime-status').textContent='Search stopped.';
+    }
+  } catch(error) {
+    if (sequence===animePoll) {
+      animeRunning(false);
+      $('#anime-results').setAttribute('aria-busy','false');
+      $('#anime-status').textContent=error.connection?'Reconnection stopped. Media Hub could not confirm cancellation.':error.message;
+    }
+  } finally {$('#anime-cancel').disabled=false;}
 };
 for(const id of ['#anime-language','#anime-unknown'])$(id).onchange=()=>{animePreferences();renderAnime();};
 
@@ -154,7 +252,9 @@ $('#anime-chia').onclick=()=>fillSource(chiaSource() || {
 });
 async function loadAnimeSources() {
   try {
-    animeProviders=(await api('/api/anime/sources')).sources;
+    const settings=await api('/api/anime/sources');
+    animeProviders=settings.sources;
+    animeInstance=settings.search_instance || '';
     const picker=$('#anime-source');
     picker.replaceChildren(new Option('All enabled sources',''));
     for (const source of animeProviders.filter(s=>s.enabled)) picker.add(new Option(source.name,source.id));

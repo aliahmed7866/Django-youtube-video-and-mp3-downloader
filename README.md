@@ -216,6 +216,13 @@ These are configured search targets, not a promise that every site is available 
 can download. Failed and verification-blocked sources are shown separately from empty results.
 AllManga searches its public Sub and Dub catalogs separately and keeps partial results.
 
+If the browser loses its connection to Media Hub, it retries the search request or
+progress check up to three times. A search ID lets it recover a lost response without
+running the same search twice. If Termux restarted, tap **Search** again. When the
+local service is unreachable, you can still open the configured search page directly.
+Chia Anime searches read the public results grid first and only start Chromium if
+the page needs rendering.
+
 Two sources run at a time, with a 70-second limit per attempt and a 210-second overall limit.
 A temporary failure triggers up to three automatic retries of that source after 2, 4 and 8
 seconds. Results from other sources stay visible. Cancel stops searches and pending retries.
