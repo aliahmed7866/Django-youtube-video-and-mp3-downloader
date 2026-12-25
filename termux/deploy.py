@@ -30,8 +30,11 @@ def deploy():
     return f'Deployed successfully: {target[:12]}'
 
 
-if __name__ == '__main__':
+def watch():
     STATE.mkdir(parents=True, exist_ok=True)
+    # runsv starts the app and the watcher together. Avoid spawning Git,
+    # its transport and an installer during the phone's cold start.
+    time.sleep(60)
     while True:
         try:
             status = deploy()
@@ -40,3 +43,7 @@ if __name__ == '__main__':
         (STATE / 'deploy-status.txt').write_text(time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())+'\n'+status+'\n')
         print(status, flush=True)
         time.sleep(300)
+
+
+if __name__ == '__main__':
+    watch()

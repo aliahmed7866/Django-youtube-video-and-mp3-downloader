@@ -4,7 +4,6 @@ import json
 import os
 from http.cookiejar import Cookie, MozillaCookieJar
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -17,7 +16,7 @@ import requests
 
 from .browser_network import public_proxy, public_proxy_server
 from .links import public_page
-from .diagnostics import STAGES, binary_version, emit, read_log
+from .diagnostics import STAGES, binary_version, browser_tools, emit, read_log
 
 INSPECT = Path(__file__).with_name('player_inspect.js').read_text()
 GUARD = Path(__file__).with_name('player_guard.js').read_text()
@@ -28,12 +27,6 @@ NO_SOURCE = 'Browser found no reusable video.'
 NEED_BROWSER = 'Browser playback needs Chromium and ChromeDriver.'
 ACCESS = 'This player requires login or a subscription.'
 DRM = 'This player uses DRM.'
-
-
-def browser_tools():
-    binary = next((path for name in ('google-chrome', 'chromium-browser', 'chromium')
-                   if (path := shutil.which(name))), None)
-    return binary, shutil.which('chromedriver')
 
 
 class Driver:

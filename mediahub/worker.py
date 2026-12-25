@@ -152,14 +152,21 @@ class Worker:
     def __init__(self, store, idle_timeout=180):
         self.store = store
         self.idle_timeout = idle_timeout
+        self.backlog_delay = 0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, daemon=True, name='downloads')
 
-    def start(self):
+    def start(self, backlog_delay=0):
         self.store.recover()
+        if backlog_delay:
+            with self.store.connect() as db:
+                if db.execute("SELECT 1 FROM jobs WHERE status='queued' LIMIT 1").fetchone():
+                    self.backlog_delay = backlog_delay
         self.thread.start()
 
     def run(self):
+        if self.backlog_delay and self.stop.wait(self.backlog_delay):
+            return
         # Never claim work ahead of a free slot. Queue and collection pauses
         # must take effect without draining a second, in-memory queue.
         pending = set()

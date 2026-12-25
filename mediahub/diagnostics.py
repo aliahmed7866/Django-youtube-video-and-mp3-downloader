@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -135,6 +136,12 @@ def read_log(path, latest_attempt=False):
         return 'No log has been written yet.'
 
 
+def browser_tools():
+    binary = next((path for name in ('google-chrome', 'chromium-browser', 'chromium')
+                   if (path := shutil.which(name))), None)
+    return binary, shutil.which('chromedriver')
+
+
 def binary_version(binary, flag='--version'):
     if not binary:
         return 'missing'
@@ -149,8 +156,6 @@ def binary_version(binary, flag='--version'):
 
 @lru_cache(maxsize=1)
 def runtime_info():
-    import shutil
-    from .browser_probe import browser_tools
     browser, driver = browser_tools()
     try:
         downloader = version('yt-dlp')

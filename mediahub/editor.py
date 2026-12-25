@@ -121,6 +121,7 @@ class Editor:
         self.exports.mkdir(exist_ok=True)
         self.lock = threading.RLock()
         self.upload_lock = threading.Lock()
+        self.backlog_delay = 0
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.run, name='video-editor', daemon=True)
         with self.connect() as db:
@@ -311,11 +312,13 @@ class Editor:
                            (ident, json.dumps(recipe), 'queued', time.time()))
         return self.job(ident)
 
-    def start(self):
+    def start(self, backlog_delay=0):
         with self.connect() as db:
             for row in db.execute("SELECT id,recipe FROM exports WHERE status='queued'").fetchall():
                 if 'profile' not in json.loads(row['recipe']):
                     db.execute("UPDATE exports SET status='failed', error='Quality settings changed. Select an export profile and export your saved timeline again.' WHERE id=?", (row['id'],))
+                else:
+                    self.backlog_delay = backlog_delay
             db.execute("UPDATE exports SET status='failed', error='Export interrupted by a service restart. Export your saved timeline again.' WHERE status='rendering'")
             db.execute("UPDATE exports SET status='cancelled' WHERE status='cancelling'")
             settled = db.execute("SELECT id FROM exports WHERE status IN ('failed','cancelled')").fetchall()
@@ -326,6 +329,8 @@ class Editor:
         self.thread.start()
 
     def run(self):
+        if self.backlog_delay and self.stop.wait(self.backlog_delay):
+            return
         while not self.stop.is_set():
             with self.lock, self.connect() as db:
                 db.execute('BEGIN IMMEDIATE')
