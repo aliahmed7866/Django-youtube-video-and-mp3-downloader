@@ -161,3 +161,16 @@ def test_watcher_reports_missing_tools_without_changing_packages(installer):
     assert 'util-linux' in result.stderr and 'install-service.sh' in result.stderr
     assert not (home / 'pkg-calls').exists()
     assert not (home / 'runtime-calls').exists()
+
+
+def test_manual_update_defers_before_git_during_another_app_change(installer):
+    import fcntl
+    _, prefix, home, run = installer
+    executable(prefix / 'bin/git', 'touch "$HOME/git-calls"; exit 42')
+    gate = home / '.local/state/termux-apps/change.lock'
+    gate.parent.mkdir(parents=True)
+    with gate.open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        assert run('update.sh').returncode == 75
+        assert not (home / 'git-calls').exists()
+        assert not (home / 'runtime-calls').exists()
