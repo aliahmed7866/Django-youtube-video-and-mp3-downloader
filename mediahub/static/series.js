@@ -306,11 +306,25 @@ function openContinuous(id) {
   const next = snapshot.findIndex(job => savedItem(job) && !job.watched);
   first.value = starts.includes(next) ? next : starts[0];
   const selection = () => snapshot.slice(Number(first.value), Number(last.value) + 1);
+  const track = $('#continuous-track');
   function estimate() {
     const range = selection();
+    const preferred = track.value;
+    track.replaceChildren(new Option('Keep selectable tracks · Original quality', ''));
+    const count = Math.min(...range.map(item => item.subtitle_status === 'unknown' ? 1 : item.subtitle_count || 0));
+    for (let index = 0; index < count; ++index) {
+      const languages = range.map(item => {
+        const codes = subtitleCodes(item);
+        return codes.length === item.subtitle_count ? codes[index] : '';
+      });
+      const language = languages[0] && languages.every(code => code === languages[0]) ? subtitleName(languages[0]) : '';
+      track.add(new Option('Draw track ' + (index + 1) + (language ? ' · ' + language : ''), index));
+    }
+    if (preferred && Number(preferred) < count) track.value = preferred;
+    track.disabled = !count;
     const size = range.reduce((n, item) => n + item.file_bytes, 0);
     const enough = freeBytes >= size * 1.05 + 256 * 1024**2;
-    $('#continuous-size').textContent = `${range.length} videos · About ${bytesLabel(size)} temporary space · ${bytesLabel(freeBytes)} free`;
+    $('#continuous-size').textContent = `${range.length} videos · ${bytesLabel(size)} before processing · ${bytesLabel(freeBytes)} free`;
     $('#continuous-error').textContent = enough ? '' : 'Choose fewer videos. Media Hub keeps space free for downloads.';
     form.querySelector('button').disabled = !enough;
   }
@@ -323,12 +337,15 @@ function openContinuous(id) {
     estimate();
   };
   last.onchange = estimate;
+  track.replaceChildren();
   first.onchange();
   form.onsubmit = async event => {
     event.preventDefault();
     const button = event.submitter; button.disabled = true;
     try {
-      currentCast = await api(`/api/series/${id}/continuous`, 'POST', {ids:selection().map(j=>j.id)});
+      currentCast = await api(`/api/series/${id}/continuous`, 'POST', {
+        ids:selection().map(j=>j.id), track:track.value === '' ? null : Number(track.value)
+      });
       $('#continuous-dialog').close();
       renderContinuous();
       await updateLibrary();
@@ -349,17 +366,20 @@ function renderContinuous() {
   box.hidden = !state; box.replaceChildren();
   if (!state) return;
   const name = seriesGroups.find(g=>g.id === state.collection)?.name || 'Continuous video';
-  const title = `${name} · ${state.first} – ${state.last}`;
+  const drawn = state.track != null;
+  const title = state.count === 1 ? state.title || state.first || 'Video' : `${name} · ${state.first} – ${state.last}`;
   box.append(node('h3', title));
   const actions = node('div', '', 'actions');
   if (state.state === 'ready') {
-    box.append(node('p', `${state.count} videos in one MP4 · ${bytesLabel(state.bytes)}. In VLC, tap Cast and choose your Chromecast. Keep Termux running. Clear this copy after watching.`));
+    const description = drawn ? 'Temporary MP4 with visible subtitles' : `${state.count} videos in one MP4`;
+    box.append(node('p', `${description} · ${bytesLabel(state.bytes)}. In VLC, tap Cast and choose your Chromecast. Keep Termux running. Clear this copy after watching.`));
     const launch = MediaHubVLC.link('continuous',state.id,'Open in VLC',false,title);
     launch.classList.add('play-action');
     const help = node('a','Copy link / help'); help.href = '/vlc/continuous/' + state.id;
     actions.append(launch,help);
   } else if (state.state === 'preparing') {
-    box.append(node('p', `Preparing ${state.count} videos for VLC · ${state.progress}%`));
+    const activity = drawn ? 'Drawing subtitles for casting' : `Preparing ${state.count} videos for VLC`;
+    box.append(node('p', `${activity} · ${state.progress}%`));
   } else box.append(node('p',state.error));
   const label = state.state === 'preparing' ? 'Cancel preparation' : state.state === 'ready' ? 'Clear temporary copy' : 'Dismiss';
   actions.append(actionButton(label, state.id + ':clear', async () => {

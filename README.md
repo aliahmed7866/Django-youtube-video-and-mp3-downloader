@@ -60,7 +60,8 @@ Copies you saved separately and other collections stay in place.
 ### Cast consecutive videos with VLC
 
 1. In a collection with at least two consecutive saved videos, choose **Continuous video**.
-2. Pick the first and last items, check temporary space and tap **Prepare video**.
+2. Pick the first and last items. For subtitles on the TV, choose a track under
+   **Subtitles for casting**. Check temporary space and tap **Prepare video**.
 3. Tap **Open in VLC** on the prepared copy. In VLC on the same phone, tap Cast and choose
    your Chromecast. Keep Termux, Media Hub and VLC running. Skip to just before the first
    chapter ends to check the transition on your TV.
@@ -71,9 +72,9 @@ request at each chapter. The phone runs the Cast session. Media Hub stays on loo
 Only selected, finished items are included. Preparing another selection requires clearing
 the previous copy. Removing any included item also clears its temporary copy.
 
-FFmpeg copies matching H.264 MP4 video, AAC audio if present, and embedded MP4 text
-subtitles. Different dimensions, stream layouts, time bases or languages can prevent a join.
-Chromecast may not display selectable subtitles. Use the playlist below if formats differ or
+By default FFmpeg copies matching H.264 MP4 video, AAC audio if present, and embedded MP4
+text subtitles. Different dimensions, stream layouts, time bases or languages can prevent
+a join. Drawing a track re-encodes the temporary video. Use the playlist below if formats differ or
 space is limited. Preparation checks for the selected files' size plus 5% and 256 MiB free.
 The copy expires after the running time plus 12 hours, or when Media Hub stops. An interrupted
 shutdown leaves cleanup for the next service start.
@@ -104,6 +105,20 @@ cookies are not exported to VLC.
 Check the episode in **Library**. When you see **Subtitles included**, tap **Play** to see
 the first track. Use the player's **CC** menu or VLC's subtitle menu to change languages.
 The browser reads the track locally from the saved MP4. **Save file** keeps the tracks inside it.
+
+#### Casting one video with subtitles
+
+VLC can disable subtitle selection while casting. Open **Details → Subtitles in VLC**.
+This page checks the actual MP4 for text tracks, including older downloads. Choose a language
+and tap **Prepare with subtitles**. When the temporary copy appears at the top of Library,
+use **Open in VLC** on that copy and cast it. The words are part of the picture on the TV.
+Use **Clear temporary copy** after watching. The original and its switchable tracks stay intact.
+
+This runs on your phone and can take several minutes and extra battery. You need space
+for a second video, which may be larger. Only one temporary copy can be active. You can
+cancel preparation from Library. The same expiry and cleanup apply as for continuous video.
+
+#### Recovering missing tracks
 
 If the episode has no separate tracks, is missing English, or shows a partial, unavailable
 or unchecked result, use **Details → Download again**. This queues a fresh download at the

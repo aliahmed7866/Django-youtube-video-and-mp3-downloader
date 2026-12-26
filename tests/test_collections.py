@@ -10,7 +10,8 @@ from mediahub.app import create_app
 from mediahub.cast import clean_abandoned
 from mediahub.store import Store
 from test_series import client, create
-from test_vlc import saved
+from test_vlc import captioned_job, saved
+from test_subtitles import video
 from test_anime import anime_ui
 
 
@@ -130,6 +131,93 @@ def wait_copy(http):
             return state
         time.sleep(.05)
     pytest.fail('Continuous MP4 preparation timed out')
+
+
+def brightest(path, at):
+    # Decode video only, as on a renderer with no subtitle support.
+    frame = subprocess.check_output(['ffmpeg', '-v', 'error', '-ss', str(at), '-i', str(path),
+                                     '-map', '0:v:0', '-frames:v', '1', '-pix_fmt', 'gray', '-f', 'rawvideo', '-'])
+    return max(frame)
+
+
+def test_cast_single_uses_timed_pixels_and_keeps_original_tracks(client, video, tmp_path):
+    http, headers, store = client
+    # The first (English) cue ends at 1.75 s. Only the selected French
+    # track is visible at 2.3 s.
+    ident, path = captioned_job(store, video, french=b'1\n00:00:02,000 --> 00:00:02,600\nBonjour\n')
+    before = path.read_bytes()
+    # The actual file can have tracks even on a download predating the subtitle index.
+    store.update(ident, subtitle_status='unknown', subtitle_languages=[], subtitle_count=0)
+    page = http.get('/vlc/jobs/' + ident).text
+    assert 'Prepare with subtitles' in page and '1 · English' in page and '2 · French' in page
+    url = '/api/jobs/' + ident + '/cast'
+    assert http.post(url, json={'track':0}).status_code == 403
+    for invalid in (None, -1, True, 8, '0', ['0']):
+        assert http.post(url, json={'track':invalid}, headers=headers).status_code == 409
+    assert http.post(url, json={'track':1}, headers=headers).status_code == 202
+    state = wait_copy(http)
+    assert state['state'] == 'ready' and state['count'] == 1 and state['track'] == 1, state
+    playback = '/api/continuous/' + state['id'] + '.mp4'
+    assert 'drawn into this copy' in http.get('/vlc/continuous/' + state['id']).text
+    assert http.get(playback, headers={'Range':'bytes=0-15'}).status_code == 206
+    copy = tmp_path/'tv.mp4'
+    copy.write_bytes(http.get(playback).data)
+    streams = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(copy)]))
+    assert [s['codec_name'] for s in streams['streams'] if s['codec_type'] != 'data'] == ['h264', 'aac']
+    assert brightest(copy, 1) < 35 and brightest(copy, 2.3) > 100 and brightest(copy, 2.8) < 35
+    assert brightest(path, 2.3) < 35
+    assert http.delete('/api/continuous/' + state['id'], headers=headers).status_code == 204
+    assert http.get(playback).status_code == 404 and path.read_bytes() == before
+    assert not list(store.root.glob('.mediahub-cast-*'))
+
+
+def test_cast_without_a_track_cannot_silently_return_plain_video(client, video):
+    http, headers, store = client
+    job, path = saved(store)
+    shutil.copyfile(video, path)
+    assert 'Prepare with subtitles' not in http.get('/vlc/jobs/' + job['id']).text
+    url = '/api/jobs/' + job['id'] + '/cast'
+    assert http.post(url, json={'track':0}, headers=headers).status_code == 202
+    state = wait_copy(http)
+    assert state['state'] == 'failed' and 'Download again' in state['error']
+    assert http.get('/api/continuous/' + state['id'] + '.mp4').status_code == 404
+    assert path.read_bytes() == video.read_bytes()
+    assert not list(store.root.glob('.mediahub-cast-*'))
+
+
+@pytest.mark.skipif(not shutil.which('ffmpeg') or not shutil.which('ffprobe'), reason='FFmpeg required')
+def test_continuous_visible_subtitles_follow_both_episodes(client, tmp_path):
+    http, headers, store = client
+    group, _ = create(client, count=2)
+    jobs = store.batch_jobs(group)
+    paths = [sample(store, job, 'black', '320x180') for job in jobs]
+    body = {'ids':[j['id'] for j in jobs], 'track':0}
+    assert http.post(f'/api/series/{group}/continuous', headers=headers, json=body).status_code == 202
+    state = wait_copy(http)
+    assert state['state'] == 'ready' and state['track'] == 0, state
+    copy = tmp_path / 'double.mp4'
+    copy.write_bytes(http.get('/api/continuous/' + state['id'] + '.mp4').data)
+    for offset in (0, 1):
+        assert brightest(copy, offset + .3) > 100 and brightest(copy, offset + .8) < 35
+    assert http.delete('/api/continuous/' + state['id'], headers=headers).status_code == 204
+    assert all(p.exists() for p in paths)
+
+
+def test_cast_with_subtitles_from_mobile_vlc_link(anime_ui, video):
+    from test_anime_ui import wait
+    driver, url, store = anime_ui
+    ident, path = captioned_job(store, video)
+    driver.cdp('Emulation.setDeviceMetricsOverride', width=360, height=800, deviceScaleFactor=1, mobile=True)
+    driver.call('/url', {'url':url + '/vlc/jobs/' + ident + '#vlc-subtitles'})
+    wait(driver, 'document.querySelector("#subtitle-cast button")')
+    assert driver.script('return document.documentElement.scrollWidth<=innerWidth')
+    driver.script('document.querySelector("#cast-track").value="1"; document.querySelector("#subtitle-cast button").click()')
+    wait(driver, 'location.hash==="#library" && document.querySelector("#continuous-status .play-action")')
+    assert driver.script('return currentCast.track') == 1
+    assert 'visible subtitles' in driver.script('return document.querySelector("#continuous-status").textContent')
+    driver.script('window.confirm=()=>true; document.querySelector("#continuous-status button").click()')
+    wait(driver, 'document.querySelector("#continuous-status").hidden')
+    assert path.exists() and not list(store.root.glob('.mediahub-cast-*'))
 
 
 @pytest.mark.skipif(not shutil.which('ffmpeg') or not shutil.which('ffprobe'), reason='FFmpeg required')

@@ -147,7 +147,7 @@ function subtitleInfo(job) {
   const names = languages.slice(0,4).join(', ') + (languages.length > 4 ? ` +${languages.length - 4} more` : '');
   const included = names ? ` · ${names}` : Number(job.subtitle_count) > 0 ? ` · ${job.subtitle_count} track(s)` : '';
   const states = {
-    included: {summary:'Subtitles included' + included, detail:'Choose an embedded subtitle track in VLC or use the CC menu in Play.'},
+    included: {summary:'Subtitles included' + included, detail:'Choose an embedded subtitle track in VLC or use the CC menu in Play. For casting, open Subtitles in VLC and prepare a copy with visible subtitles.'},
     none: {summary:'No separate subtitles found', detail:'The video may still have subtitles already drawn into the picture. Download again to check for separate tracks and keep your original file.'},
     partial: {summary:'Subtitles partly saved' + included, detail:'Some available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},
     unavailable: {summary:'Subtitles could not be saved', detail:'The video is ready, but the available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},

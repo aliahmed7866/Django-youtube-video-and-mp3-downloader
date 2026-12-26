@@ -43,11 +43,11 @@ def test_vlc_can_seek_without_a_browser_session(setup, kind, mime):
     assert client.get(url, headers={'Host':'attacker.example'}).status_code == 403
 
 
-def captioned_job(store, video):
+def captioned_job(store, video, *, french=SRT):
     job, path = saved(store)
     en, fr = video.with_suffix('.vtt'), video.with_suffix('.srt')
     en.write_bytes(VTT)
-    fr.write_bytes(SRT)
+    fr.write_bytes(french)
     metadata = save_media([video], 'video', '720', path,
                           [{'path': en, 'language': 'en'}, {'path': fr, 'language': 'fr'}])
     store.update(job['id'], **metadata)

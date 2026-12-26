@@ -1,8 +1,9 @@
 """Local, seekable playback and ordered ready-episode playlists for VLC."""
 import re
+import secrets
 from xml.etree import ElementTree as ET
 
-from flask import abort, current_app, render_template, request, url_for
+from flask import abort, current_app, render_template, request, session, url_for
 from .subtitle_status import subtitle_metadata
 
 
@@ -80,9 +81,14 @@ def install_vlc(app, store):
             if not job:
                 abort(404)
             title = job['title'] or job['episode_label'] or 'Your download'
-            ready, total = int(ready_path(store, job) is not None), 1
+            path = ready_path(store, job)
+            ready, total = int(path is not None), 1
             audio = job['kind'] == 'audio'
             subtitles = subtitle_metadata(job)
+            if ready and not audio:
+                subtitles['cast_tracks'] = current_app.extensions['cast'].subtitle_tracks(path)
+                if subtitles['cast_tracks']:
+                    session.setdefault('csrf', secrets.token_hex(24))
             media_url = url_for('file', ident=ident, play=1, _external=True)
             save_url = url_for('file', ident=ident)
         elif kind == 'series':
@@ -101,7 +107,8 @@ def install_vlc(app, store):
                 abort(404)
             ready = total = cast['count']
             collection = cast['collection']
-            title = cast['first'] + ' – ' + cast['last']
+            title = (cast['title'] or cast['first'] or 'Video') if ready == 1 else cast['first'] + ' – ' + cast['last']
+            subtitles['drawn'] = cast['track'] is not None
             media_url = url_for('continuous_file', key=ident, _external=True)
             save_url = None
         else:
