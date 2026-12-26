@@ -2,12 +2,13 @@ import json
 import shutil
 import subprocess
 import time
+from types import SimpleNamespace
 from xml.etree import ElementTree as ET
 
 import pytest
 
 from mediahub.app import create_app
-from mediahub.cast import clean_abandoned
+from mediahub.cast import clean_abandoned, has_start_buffer
 from mediahub.store import Store
 from test_series import client, create
 from test_vlc import captioned_job, saved
@@ -106,18 +107,17 @@ def test_continuous_range_validation(client, monkeypatch):
     assert http.post(url, json={'ids':ids[:2]}).status_code == 403
     for selection in [[],ids[:1],ids[:2][::-1],ids[::2],ids,ids[:1]*2,[ids[0],saved(store)[0]['id']]]:
         assert http.post(url, headers=headers,json={'ids':selection}).status_code == 409
-    from types import SimpleNamespace
     monkeypatch.setattr('mediahub.cast.shutil.disk_usage', lambda _:SimpleNamespace(free=100))
     assert http.post(url, headers=headers,json={'ids':ids[:2]}).status_code == 409
     assert not list(store.root.glob('.mediahub-cast-*'))
 
 
-def sample(store, job, color, size='96x64'):
+def sample(store, job, color, size='96x64', seconds=1):
     _, path = saved(store, job)
     caption = path.with_suffix('.srt')
     caption.write_text(f"1\n00:00:00,050 --> 00:00:00,600\n{color}\n")
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c={color}:s={size}:r=24:d=1',
-                    '-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo:d=1', '-i', str(caption),
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'color=c={color}:s={size}:r=24:d={seconds}',
+                    '-f', 'lavfi', '-i', f'anullsrc=r=48000:cl=stereo:d={seconds}', '-i', str(caption),
                     '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'mov_text', '-metadata:s:s:0', 'language=eng',
                     str(path)], check=True)
     return path
@@ -190,17 +190,85 @@ def test_continuous_visible_subtitles_follow_both_episodes(client, tmp_path):
     http, headers, store = client
     group, _ = create(client, count=2)
     jobs = store.batch_jobs(group)
-    paths = [sample(store, job, 'black', '320x180') for job in jobs]
+    paths = [sample(store, job, 'black', '320x180', seconds=6) for job in jobs]
     body = {'ids':[j['id'] for j in jobs], 'track':0}
     assert http.post(f'/api/series/{group}/continuous', headers=headers, json=body).status_code == 202
     state = wait_copy(http)
     assert state['state'] == 'ready' and state['track'] == 0, state
     copy = tmp_path / 'double.mp4'
     copy.write_bytes(http.get('/api/continuous/' + state['id'] + '.mp4').data)
-    for offset in (0, 1):
+    assert has_start_buffer(copy)
+    chapters = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_chapters', '-of', 'json', str(copy)]))
+    assert [float(c['start_time']) for c in chapters['chapters']] == pytest.approx([0, 6], abs=.05)
+    for offset in (0, 6):
         assert brightest(copy, offset + .3) > 100 and brightest(copy, offset + .8) < 35
     assert http.delete('/api/continuous/' + state['id'], headers=headers).status_code == 204
     assert all(p.exists() for p in paths)
+
+
+@pytest.fixture
+def growing_copy(client):
+    http, _, store = client
+    cast = http.application.extensions['cast']
+    key = 'c' * 32
+    cast.current = dict(id=key, state='preparing', collection='b' * 32, track=0,
+                        first='Episode 1', last='Episode 2', title='', count=2, bytes=1000)
+    cast.path = store.root / ('.mediahub-cast-' + key) / 'continuous.mp4'
+    cast.path.parent.mkdir()
+    # Simulate the box boundaries of the real FFmpeg output without depending
+    # on how fast the CI machine encodes video.
+    fragment = b'\x00\x00\x00\x08moof\x00\x00\x00\x0cmdatdata'
+    cast.path.write_bytes(fragment * 3)
+    yield cast, '/api/continuous/' + key + '.mp4'
+    cast.close()
+
+
+def test_play_while_preparing_waits_for_next_fragment_then_allows_seeking(client, growing_copy, monkeypatch):
+    http, _, _ = client
+    cast, url = growing_copy
+    help_page = '/vlc/continuous/' + cast.current['id']
+    prefix = cast.path.read_bytes()
+    cast.path.write_bytes(prefix[:-1])
+    assert not cast.status()['playable']
+    assert http.get(url).status_code == http.get(help_page).status_code == 404
+    cast.path.write_bytes(prefix)
+    cast.current['track'] = None
+    assert http.get(url).status_code == 404  # Never stream a faststart file being rewritten.
+    cast.current['track'] = 0
+    assert cast.status()['playable'] and 'while the rest prepares' in http.get(help_page).text
+    head = http.head(url)
+    assert head.status_code == 200 and 'Content-Length' not in head.headers
+    response = http.get(url, headers={'Range':'bytes=0-'}, buffered=False)
+    assert response.status_code == 200 and response.mimetype == 'video/mp4'
+    assert response.headers['Accept-Ranges'] == 'none' and 'Content-Length' not in response.headers
+    assert next(response.response) == prefix
+    def finish(_delay):
+        with cast.path.open('ab') as video:
+            video.write(b'last bytes')
+        cast.current['state'] = 'ready'
+    monkeypatch.setattr('mediahub.cast.time', SimpleNamespace(sleep=finish))
+    assert b''.join(response.response) == b'last bytes'
+    response.close()
+    seek = http.get(url, headers={'Range':f'bytes={len(prefix)}-'})
+    assert seek.status_code == 206 and seek.data == b'last bytes'
+
+
+def test_live_readers_release_on_disconnect_and_cancel(client, growing_copy):
+    http, headers, _ = client
+    cast, url = growing_copy
+    first = http.get(url, buffered=False)
+    second = http.get(url, buffered=False)
+    assert first.status_code == second.status_code == 200
+    assert http.get(url).status_code == 503
+    first.close()
+    replacement = http.get(url, buffered=False)
+    assert replacement.status_code == 200
+    assert next(replacement.response) == cast.path.read_bytes()
+    assert http.delete('/api/continuous/' + cast.current['id'], headers=headers).status_code == 204
+    assert list(replacement.response) == [] and http.get(url).status_code == 404
+    second.close()
+    replacement.close()
+    assert not cast.path.exists()
 
 
 def test_cast_with_subtitles_from_mobile_vlc_link(anime_ui, video):

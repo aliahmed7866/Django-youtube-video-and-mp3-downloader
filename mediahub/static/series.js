@@ -373,17 +373,26 @@ function renderContinuous() {
   if (state.state === 'ready') {
     const description = drawn ? 'Temporary MP4 with visible subtitles' : `${state.count} videos in one MP4`;
     box.append(node('p', `${description} · ${bytesLabel(state.bytes)}. In VLC, tap Cast and choose your Chromecast. Keep Termux running. Clear this copy after watching.`));
-    const launch = MediaHubVLC.link('continuous',state.id,'Open in VLC',false,title);
-    launch.classList.add('play-action');
-    const help = node('a','Copy link / help'); help.href = '/vlc/continuous/' + state.id;
-    actions.append(launch,help);
   } else if (state.state === 'preparing') {
     const activity = drawn ? 'Drawing subtitles for casting' : `Preparing ${state.count} videos for VLC`;
     box.append(node('p', `${activity} · ${state.progress}%`));
+    if (drawn) {
+      let hint = 'Play now in VLC will appear when the first few seconds are ready.';
+      if (state.playable) hint = 'Start from the beginning and tap Cast in VLC. Playback may pause if it catches up. Reopen when ready to seek.';
+      // The updater can refresh static files before a running service restarts.
+      if (state.playable === undefined) hint = 'This copy needs to finish first. Restart Media Hub when idle to enable early playback for new copies.';
+      box.append(node('p', hint, 'hint'));
+    }
   } else box.append(node('p',state.error));
+  if (state.state === 'ready' || state.playable) {
+    const launch = MediaHubVLC.link('continuous',state.id,state.state === 'ready' ? 'Open in VLC' : 'Play now in VLC',false,title);
+    launch.classList.add('play-action');
+    const help = node('a','Copy link / help'); help.href = '/vlc/continuous/' + state.id;
+    actions.append(launch,help);
+  }
   const label = state.state === 'preparing' ? 'Cancel preparation' : state.state === 'ready' ? 'Clear temporary copy' : 'Dismiss';
   actions.append(actionButton(label, state.id + ':clear', async () => {
-    if (state.state === 'ready' && !confirm('Clear the temporary video? This can interrupt playback. Your original files will stay in Library.')) return;
+    if ((state.state === 'ready' || state.playable) && !confirm('Clear the temporary video? This can interrupt playback. Your original files will stay in Library.')) return;
     await api('/api/continuous/' + state.id, 'DELETE');
     await updateLibrary();
   }));

@@ -103,8 +103,9 @@ def install_vlc(app, store):
             save_url = url_for('vlc_playlist', ident=ident, start=start, download=1)
         elif kind == 'continuous':
             cast = current_app.extensions['cast'].status()
-            if not cast or cast['id'] != ident or cast['state'] != 'ready':
+            if not cast or cast['id'] != ident or not cast['playable']:
                 abort(404)
+            subtitles['preparing'] = cast['state'] == 'preparing'
             ready = total = cast['count']
             collection = cast['collection']
             title = (cast['title'] or cast['first'] or 'Video') if ready == 1 else cast['first'] + ' – ' + cast['last']

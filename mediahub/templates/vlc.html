@@ -11,7 +11,7 @@
 <main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-start="{{ start or '' }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
   <p class="eyebrow">WATCH IN YOUR PLAYER</p><h1 id="vlc-title">{{ title }}</h1>
   {% if ready %}
-  {% if kind == 'continuous' %}<p>{% if ready > 1 %}{{ ready }} items in one temporary video.{% else %}Temporary video for casting.{% endif %} Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
+  {% if kind == 'continuous' %}<p>{% if preparing %}You can play from the beginning while the rest prepares. Playback may pause if it catches up. Reopen this link when ready to seek.{% elif ready > 1 %}{{ ready }} items in one temporary video.{% else %}Temporary video for casting.{% endif %} Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
   {% elif start %}<p>{{ ready }} consecutive items ready from here. Playback stops before the first missing or unfinished download.</p>
   {% elif kind == 'series' %}<p>{{ ready }} of {{ total }} items ready, in your queue order. Open this playlist again after more items finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
   <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a>{% if save_url %}<a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a>{% endif %}</div>
@@ -41,7 +41,7 @@
           <button class="primary" type="submit">Prepare with subtitles</button>
           <p id="cast-result" role="status"></p>
         </form>
-        <p class="hint">When the copy is ready in Library, use its <strong>Open in VLC</strong> button and cast that copy.</p>
+        <p class="hint">In Library, use <strong>Play now in VLC</strong> to start while the rest prepares, or <strong>Open in VLC</strong> once complete.</p>
       {% elif cast_tracks == [] %}<p>There is no separate text track to draw for casting. If the picture has no captions, use <strong>Library → Details → Download again</strong>.</p>
       {% elif subtitle_count %}<p>Media Hub could not read this file for casting. Check FFmpeg and the saved MP4.</p>{% endif %}
     {% elif drawn %}<p>The selected subtitles are drawn into this copy. They stay visible while casting. Play the original to change languages or switch them off.</p>
