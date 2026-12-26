@@ -1,10 +1,11 @@
-"""Prepare a temporary, seekable MP4 for VLC, optionally with visible captions."""
+"""Prepare a temporary MP4 for VLC and stream captioned video as it is encoded."""
 import json
 import math
 import re
 import shutil
 import subprocess
 import threading
+import time
 import uuid
 
 from flask import abort, jsonify, request, send_file
@@ -15,6 +16,7 @@ RESERVE = 256 * 1024**2
 LIFETIME = 12 * 60 * 60
 INCOMPATIBLE = 'These videos have different tracks or formats. Choose a shorter matching range or use the VLC playlist.'
 NO_TRACK = 'This subtitle track is missing or empty. Check the saved video in Library and try Download again.'
+MAX_CAPTIONS = 16 * 1024**2
 
 
 class UnsupportedVideo(ValueError):
@@ -44,6 +46,32 @@ def probe(path):
     return tracks, round(duration * 1000)
 
 
+def has_start_buffer(path):
+    """Wait for three complete media fragments, not just an MP4 header."""
+    try:
+        with path.open('rb') as video:
+            end = video.seek(0, 2)
+            offset = fragments = 0
+            # Our FFmpeg output starts with ftyp, moov, then moof/mdat pairs.
+            # Only inspect box headers, even for large videos.
+            for _ in range(16):
+                if offset + 8 > end:
+                    break
+                video.seek(offset)
+                header = video.read(8)
+                size = int.from_bytes(header[:4], 'big')
+                if size < 8 or offset + size > end:
+                    break
+                offset += size
+                if header[4:] == b'mdat':
+                    fragments += 1
+                    if fragments == 3:
+                        return True
+    except OSError:
+        pass
+    return False
+
+
 class Cast:
     """One temporary copy at a time, kept out of the download queue and Library."""
     def __init__(self, store):
@@ -68,9 +96,11 @@ class Cast:
             if not self.current:
                 return None
             result = dict(self.current)
+            result['playable'] = result['state'] == 'ready'
             if result['state'] == 'preparing':
                 try:
                     if result['track'] is not None:
+                        result['playable'] = has_start_buffer(self.path)
                         # Re-encoded size varies. Measure the timestamp instead.
                         with self.path.with_name('progress.txt').open('rb') as progress:
                             progress.seek(max(0, progress.seek(0, 2) - 2048))
@@ -82,6 +112,26 @@ class Cast:
                 except OSError:
                     result['progress'] = 0
             return result
+
+    def stream(self, key, path):
+        """Follow this copy from byte zero, without holding the lock while waiting or sending."""
+        try:
+            with path.open('rb') as video:
+                while True:
+                    with self.lock:
+                        if not self.matches(key) or self.current['state'] == 'failed':
+                            return
+                        finished = self.current['state'] == 'ready'
+                    chunk = video.read(128 * 1024)
+                    if chunk:
+                        yield chunk
+                    elif finished:
+                        return
+                    else:
+                        # A temporary EOF between fragments is not the end of playback.
+                        time.sleep(.15)
+        except FileNotFoundError:
+            return  # Cleared between opening the URL and the first read.
 
     def prepare(self, ident, ids, track=None, *, single=False):
         if (single or track is not None) and (type(track) is not int or not 0 <= track < 8):
@@ -168,6 +218,28 @@ class Cast:
                 proc.kill()
                 proc.wait()
 
+    def extract_captions(self, key, captions, parts, track):
+        # The concat demuxer reads the entire collection even for a subtitle-only
+        # map. Open each indexed MP4 directly so it can seek to the text packets.
+        # Use the same offsets as the chapter and video timelines.
+        deadline = time.monotonic() + 600
+        temp = captions.with_name('part.srt')
+        with captions.open('wb') as combined:
+            for name, start_ms in parts:
+                remaining = MAX_CAPTIONS - combined.tell()
+                args = ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+                        '-f', 'mov', '-i', name, '-map', f'0:s:{track}',
+                        '-output_ts_offset', f'{start_ms / 1000:.3f}', '-fs', str(remaining),
+                        '-f', 'srt', temp.name]
+                self.run_ffmpeg(key, captions.parent, args, deadline - time.monotonic())
+                if temp.stat().st_size >= remaining:
+                    raise UnsupportedVideo('The subtitle file is too large. Choose fewer videos.')
+                with temp.open('rb') as cues:
+                    if b'-->' not in cues.peek(256):
+                        raise UnsupportedVideo(NO_TRACK)
+                    shutil.copyfileobj(cues, combined)
+                temp.unlink()
+
     def build(self, key, output, files, jobs, track):
         folder = output.parent
         error = 'Could not prepare this video. Check free space and FFmpeg, or use the VLC playlist.'
@@ -177,6 +249,7 @@ class Cast:
             elapsed = 0
             chapters = [';FFMETADATA1']
             manifest = ['ffconcat version 1.0']
+            parts = []
             for index, (path, job) in enumerate(zip(files, jobs)):
                 with self.lock:
                     if not self.matches(key):
@@ -192,6 +265,9 @@ class Cast:
                 alias = folder / f'part{index}.mp4'
                 alias.symlink_to(path)
                 manifest.append(f'file {alias.name}')
+                if track is not None:
+                    manifest.append(f'duration {duration / 1000:.3f}')
+                    parts.append((alias.name, elapsed))
                 chapters.extend(['[CHAPTER]', 'TIMEBASE=1/1000', f'START={elapsed}', f'END={elapsed + duration}',
                                  f'title=Item {job["position"]}'])
                 elapsed += duration
@@ -203,18 +279,10 @@ class Cast:
                     '-map_chapters', '1']
             timeout = 1800
             if track is None:
-                args += ['-map', '0:s?', '-c', 'copy']
+                args += ['-map', '0:s?', '-c', 'copy', '-movflags', '+faststart']
             else:
-                # Extract on the same joined timeline as the video. Only the
-                # generated local filename enters the filter, never a URL or title.
                 captions = folder / 'captions.srt'
-                limit = 16 * 1024**2
-                self.run_ffmpeg(key, folder, [*source, '-map', f'0:s:{track}', '-fs', str(limit),
-                                             '-f', 'srt', captions.name], 600)
-                if captions.stat().st_size >= limit:
-                    raise UnsupportedVideo('The subtitle file is too large. Choose fewer videos.')
-                if b'-->' not in captions.read_bytes():
-                    raise UnsupportedVideo(NO_TRACK)
+                self.extract_captions(key, captions, parts, track)
                 with self.lock:
                     if not self.matches(key):
                         return
@@ -222,14 +290,17 @@ class Cast:
                 budget = shutil.disk_usage(folder).free - RESERVE
                 if budget < 1:
                     raise UnsupportedVideo('Free some storage before preparing a temporary video.')
+                # Append self-contained fragments to the same copy VLC will
+                # seek in later. Never move or rewrite bytes already sent.
                 args += ['-vf', 'subtitles=captions.srt', '-c:v', 'libx264', '-preset', 'veryfast',
                          '-crf', '21', '-threads:v', '2', '-pix_fmt', 'yuv420p', '-c:a', 'copy',
+                         '-force_key_frames', 'expr:gte(t,n_forced*2)', '-flush_packets', '1',
+                         '-movflags', '+frag_keyframe+delay_moov+default_base_moof',
                          '-progress', 'progress.txt', '-fs', str(budget)]
                 timeout = min(12 * 3600, max(1800, 5 * elapsed / 1000))
-            self.run_ffmpeg(key, folder, [*args, '-movflags', '+faststart', output.name], timeout)
+            self.run_ffmpeg(key, folder, [*args, output.name], timeout)
             if track is not None:
                 captions.unlink()
-                (folder / 'progress.txt').unlink(missing_ok=True)
             # The concat demuxer can stop early on a missing input even with exit code zero.
             # Chapter metadata can cover the whole programme even if an
             # output size limit cut the video stream short.
@@ -243,6 +314,7 @@ class Cast:
                 raise UnsupportedVideo(INCOMPATIBLE)
             with self.lock:
                 if self.matches(key):
+                    (folder / 'progress.txt').unlink(missing_ok=True)
                     self.process = None
                     self.current.update(state='ready', bytes=output.stat().st_size)
                     self.expire_after(key, LIFETIME + elapsed / 1000)
@@ -261,6 +333,8 @@ class Cast:
 
 def install_cast(app, store):
     cast = app.extensions['cast'] = Cast(store)
+    # Leave Waitress workers available for the UI and cancellation.
+    stream_slots = threading.BoundedSemaphore(2)
 
     @app.post('/api/jobs/<ident>/cast', defaults={'single': True})
     @app.post('/api/series/<ident>/continuous', defaults={'single': False})
@@ -285,8 +359,20 @@ def install_cast(app, store):
     @app.get('/api/continuous/<key>.mp4')
     def continuous_file(key):
         with cast.lock:
-            if not cast.matches(key) or cast.current['state'] != 'ready':
+            if not cast.matches(key):
                 abort(404)
-            return send_file(cast.path, mimetype='video/mp4', conditional=True)
+            if cast.current['state'] == 'ready':
+                return send_file(cast.path, mimetype='video/mp4', conditional=True)
+            if not cast.status()['playable']:
+                abort(404)
+            # VLC requests bytes=0- on its first connection. Until the file
+            # is complete, send a sequential response with no snapshot length.
+            response = app.response_class(cast.stream(key, cast.path), mimetype='video/mp4',
+                                          headers={'Accept-Ranges': 'none'})
+            if request.method != 'HEAD':
+                if not stream_slots.acquire(blocking=False):
+                    abort(503)
+                response.call_on_close(stream_slots.release)
+            return response
 
     return cast

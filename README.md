@@ -62,13 +62,18 @@ Copies you saved separately and other collections stay in place.
 1. In a collection with at least two consecutive saved videos, choose **Continuous video**.
 2. Pick the first and last items. For subtitles on the TV, choose a track under
    **Subtitles for casting**. Check temporary space and tap **Prepare video**.
-3. Tap **Open in VLC** on the prepared copy. In VLC on the same phone, tap Cast and choose
-   your Chromecast. Keep Termux, Media Hub and VLC running. Skip to just before the first
-   chapter ends to check the transition on your TV.
+3. When drawing subtitles, tap **Play now in VLC** as soon as the first few seconds are
+   ready. For a finished copy, tap **Open in VLC**. In VLC on the same phone, tap Cast and
+   choose your Chromecast. Keep Termux, Media Hub and VLC running.
 4. When finished, tap **Clear temporary copy**. The original downloads stay available.
 
-VLC receives one seekable MP4 with a chapter per item. There is no new VLC launch or Cast
-request at each chapter. The phone runs the Cast session. Media Hub stays on loopback.
+Early playback starts at the beginning of the selection. The phone keeps drawing subtitles
+into the same MP4 as you watch. Playback may pause if it catches up. Leave it running to
+continue as more video becomes available. To seek, reopen the same link after preparation
+finishes. Cancelling preparation or stopping Media Hub also stops the stream.
+
+VLC receives one MP4 with a chapter per item. There is no new VLC launch or Cast request
+at each chapter. The phone runs the Cast session. Media Hub stays on loopback.
 Only selected, finished items are included. Preparing another selection requires clearing
 the previous copy. Removing any included item also clears its temporary copy.
 
@@ -110,8 +115,8 @@ The browser reads the track locally from the saved MP4. **Save file** keeps the 
 
 VLC can disable subtitle selection while casting. Open **Details → Subtitles in VLC**.
 This page checks the actual MP4 for text tracks, including older downloads. Choose a language
-and tap **Prepare with subtitles**. When the temporary copy appears at the top of Library,
-use **Open in VLC** on that copy and cast it. The words are part of the picture on the TV.
+and tap **Prepare with subtitles**. At the top of Library, choose **Play now in VLC** during
+preparation or **Open in VLC** when ready. Cast that copy to see the words on the TV.
 Use **Clear temporary copy** after watching. The original and its switchable tracks stay intact.
 
 This runs on your phone and can take several minutes and extra battery. You need space
