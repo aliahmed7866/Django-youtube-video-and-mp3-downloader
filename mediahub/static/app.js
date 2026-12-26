@@ -133,6 +133,14 @@ function subtitleCodes(job) {
 function subtitleName(code) {
   try { return new Intl.DisplayNames(['en'], {type:'language'}).of(code.replaceAll('_','-')); } catch { return code; }
 }
+function retryWithPlayer(job) {
+  // A page extractor can find the MP4 without running the player's
+  // caption setup. Only switch on an explicit retry of a saved video page.
+  if (job.mode !== 'auto' || job.kind !== 'video' || job.file_bytes === 0 ||
+      $('#browser-mode').dataset.available !== 'yes' || socialSources.has(source(job.url))) return false;
+  const path = job.url.split(/[?#]/, 1)[0];
+  return !/\.(?:mp4|m4v|webm|mkv|mov|avi|flv|ts|m3u8|mpd|ogv|mpg|mpeg)$/i.test(path);
+}
 function subtitleInfo(job) {
   if (job.kind !== 'video' || job.status !== 'complete') return null;
   const languages = [...new Set(subtitleCodes(job).map(subtitleName))];
@@ -401,13 +409,15 @@ function render() {
       if (subtitles) { const help = node('a','Subtitles in VLC'); help.href = `/vlc/jobs/${job.id}#vlc-subtitles`; extraActions.append(help); }
       const hasEnglish = subtitleCodes(job).some(code => /^en(?:g)?(?:[-_]|$)/i.test(code));
       if (job.file_bytes === 0 || (subtitles && (job.subtitle_status !== 'included' || !hasEnglish))) {
-        const again = node('button','Download again'); again.dataset.focusKey = job.id + ':download-again';
+        const usePlayer = retryWithPlayer(job);
+        const again = node('button', usePlayer ? 'Download again with browser playback' : 'Download again');
+        again.dataset.focusKey = job.id + ':download-again';
         again.onclick = async () => {
           again.disabled = true;
           try {
             let backups = job.backups || [];
             if (typeof backups === 'string') { try { backups = JSON.parse(backups); } catch { backups = []; } }
-            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
+            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:usePlayer ? 'browser' : job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
             message(job.file_bytes === 0 ? 'Added a new download.' : 'Added a new download to check available subtitles. Your saved file is unchanged.');
             await viewSeries('');
           } catch (error) { message(error.message); }

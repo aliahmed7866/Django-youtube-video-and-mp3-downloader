@@ -107,9 +107,11 @@ The browser reads the track locally from the saved MP4. **Save file** keeps the 
 
 If the episode has no separate tracks, is missing English, or shows a partial, unavailable
 or unchecked result, use **Details → Download again**. This queues a fresh download at the
-same quality and leaves the original file available. **Details → Diagnostics** shows what
-the player advertised and how many tracks reached the MP4. Text already drawn into the
-picture cannot be switched off.
+same quality and leaves the original file available. When Auto found the video on a public
+page but missed its subtitles, **Download again with browser playback** checks the player
+itself if Chromium is installed. Direct file links and supported social sites retain their
+original mode. **Details → Diagnostics** shows what the player advertised and how many
+tracks reached the MP4. Text already drawn into the picture cannot be switched off.
 
 Browser playback allows up to five seconds for delayed caption lists on subtitled players,
 within the normal discovery timeout. For Chia Anime's MegaPlay player, Media Hub matches

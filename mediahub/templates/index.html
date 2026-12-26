@@ -83,8 +83,8 @@
         <button class="primary" id="submit" type="submit">{{ icon('download') }}Add download</button>
       </div>
       <details id="download-options" class="download-options"><summary>More download options</summary>
-      <label class="choice"><input id="browser-mode" type="checkbox" aria-describedby="browser-mode-help"> Use browser playback</label>
-      <p id="browser-mode-help" class="hint">For pages with popups or a player that starts after Play. Use the page for the specific video you want.</p>
+      <label class="choice"><input id="browser-mode" type="checkbox" data-available="{{ 'yes' if browser_ready else 'no' }}" aria-describedby="browser-mode-help"> Use browser playback</label>
+      <p id="browser-mode-help" class="hint">For pages with popups or a player that loads video or subtitles after Play. Use the page for the specific video you want.</p>
       </details>
     </form>
     <p id="message" role="status" aria-live="polite">{% if shared_error %}{{ shared_error }}{% elif shared_url %}Shared link ready. Choose a format and tap Add download.{% endif %}</p>

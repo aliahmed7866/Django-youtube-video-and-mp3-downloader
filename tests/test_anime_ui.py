@@ -179,12 +179,23 @@ def test_saved_subtitle_status_and_vlc_help_are_clear(anime_ui):
         if summary:
             assert driver.script('return document.querySelector(".subtitle-summary").classList.contains("job-error")') == (status in ('partial','unavailable'))
         assert driver.script('return document.documentElement.scrollWidth<=innerWidth')
+    assert driver.script('''
+      const job=jobs.find(j=>j.kind==="video");
+      const mode=document.querySelector('#browser-mode');
+      const cases=[job, {...job,url:'https://example.org/file.MP4?token=1'},
+        {...job,url:'https://example.org/video.m3u8'}, {...job,url:'https://www.youtube.com/watch?v=abcdefghijk'},
+        {...job,file_bytes:0}, {...job,mode:'browser'}].map(retryWithPlayer);
+      mode.dataset.available='no'; cases.push(retryWithPlayer(job)); mode.dataset.available='yes';
+      return cases;
+    ''') == [True, False, False, False, False, False, False]
     driver.script('document.querySelector(".subtitle-detail").parentElement.open=true')
+    assert driver.script(r'return document.querySelector("button[data-focus-key$=\":download-again\"]").textContent') == 'Download again with browser playback'
     driver.script(r'document.querySelector(".subtitle-detail").parentElement.querySelector("button[data-focus-key$=\":download-again\"]").click()')
     wait(driver, 'document.querySelectorAll("#jobs article").length===3')
     assert store.get(video['id'])['status'] == 'complete'
     queued = [job for job in store.list() if job['status']=='queued']
     assert len(queued)==1 and queued[0]['url']==video['url'] and queued[0]['quality']==video['quality']
+    assert queued[0]['mode'] == 'browser'
     helper = driver.script('return [...document.querySelectorAll("#jobs a")].find(a=>a.textContent==="Subtitles in VLC").getAttribute("href")')
     assert helper == f'/vlc/jobs/{video["id"]}#vlc-subtitles'
     driver.script(r'document.querySelector(".subtitle-detail").parentElement.querySelector("a[href$=\"#vlc-subtitles\"]").click()')
