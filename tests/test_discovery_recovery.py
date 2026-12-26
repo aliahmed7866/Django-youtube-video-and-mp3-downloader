@@ -114,6 +114,25 @@ def test_late_ready_http_source_settles_before_switching_server(discovery, tmp_p
     assert discovery.driver.navigation == [PAGE]
 
 
+@pytest.mark.parametrize('video, delay', [(True, 5), (False, 2)])
+def test_caption_grace_is_bounded_and_skipped_for_audio(discovery, tmp_path, video, delay):
+    discovery.frames(lambda elapsed, driver: state(src=CLIP, loaded=True, subtitleHint=True))
+    result = browser_probe.discover(discovery.driver, PAGE, tmp_path, wait_for_subtitles=video)
+    assert discovery.clock.now == 100 + delay and discovery.switches == []
+    assert result['source'] == CLIP and not result['subtitle_candidates']
+
+
+def test_late_english_track_replaces_earlier_player_snapshot(discovery, tmp_path):
+    def player(elapsed, driver):
+        language = 'fr' if elapsed < 3.5 else 'en'
+        return state(src=CLIP, loaded=True, subtitleHint=True, subtitles=[
+            {'url': f'https://media.example.org/{language}.vtt', 'language': language}])
+    discovery.frames(player)
+    result = browser_probe.discover(discovery.driver, PAGE, tmp_path)
+    assert [item['language'] for item in result['subtitle_candidates']] == ['en']
+    assert discovery.clock.now == 103.5
+
+
 def test_server_wait_starts_when_delayed_player_can_first_be_activated(discovery, tmp_path):
     def player(elapsed, driver):
         if driver.selected_server:

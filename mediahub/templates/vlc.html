@@ -11,7 +11,7 @@
 <main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-start="{{ start or '' }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
   <p class="eyebrow">WATCH IN YOUR PLAYER</p><h1 id="vlc-title">{{ title }}</h1>
   {% if ready %}
-  {% if kind == 'continuous' %}<p>{{ ready }} items in one temporary video. Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
+  {% if kind == 'continuous' %}<p>{% if ready > 1 %}{{ ready }} items in one temporary video.{% else %}Temporary video for casting.{% endif %} Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
   {% elif start %}<p>{{ ready }} consecutive items ready from here. Playback stops before the first missing or unfinished download.</p>
   {% elif kind == 'series' %}<p>{{ ready }} of {{ total }} items ready, in your queue order. Open this playlist again after more items finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
   <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a>{% if save_url %}<a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a>{% endif %}</div>
@@ -28,14 +28,28 @@
       {% set language_names = {'en':'English','eng':'English','ja':'Japanese','jpn':'Japanese','es':'Spanish','spa':'Spanish','fr':'French','fra':'French','fre':'French','de':'German','deu':'German','ger':'German','pt':'Portuguese','por':'Portuguese','zh':'Chinese','zho':'Chinese','chi':'Chinese','ko':'Korean','kor':'Korean','hi':'Hindi','hin':'Hindi','ar':'Arabic','ara':'Arabic','it':'Italian','ita':'Italian','ru':'Russian','rus':'Russian','und':'Language unknown'} %}
       {% set language_labels %}{% for language in subtitle_languages|default([]) %}{{ language_names.get(language,language) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endset %}
       {% if subtitle_state == 'included' %}<p>Subtitles included{% if language_labels %}: {{ language_labels }}{% endif %}.</p>
-      {% elif subtitle_state == 'none' %}<p>No separate subtitles found. The video may still have subtitles already drawn into the picture.</p>
+      {% elif subtitle_state == 'none' and not cast_tracks %}<p>No separate subtitles found. The video may still have subtitles already drawn into the picture.</p>
       {% elif subtitle_state == 'partial' %}<p>Subtitles partly saved{% if language_labels %}: {{ language_labels }}{% endif %}. Some available tracks could not be saved. Open this download’s Diagnostics in Library for details.</p>
-      {% elif subtitle_state == 'unavailable' %}<p>Subtitles could not be saved. The video is ready, but the available subtitle tracks could not be saved. Open this download’s Diagnostics in Library for details.</p>
-      {% else %}<p>Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.</p>{% endif %}
-    {% elif kind == 'continuous' %}<p>Matching subtitle tracks stay in the MP4. Your Chromecast may not show selectable subtitles.</p>
+      {% elif subtitle_state == 'unavailable' and not cast_tracks %}<p>Subtitles could not be saved. The video is ready, but the available subtitle tracks could not be saved. Open this download’s Diagnostics in Library for details.</p>
+      {% elif not cast_tracks %}<p>Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.</p>{% endif %}
+      {% if cast_tracks %}
+        <h3>Cast with subtitles</h3>
+        <p>VLC can disable subtitle selection while casting. Media Hub can draw one track into a temporary video for your TV. This takes time, battery and extra space. The original stays unchanged.</p>
+        <form id="subtitle-cast" data-token="{{ session['csrf'] }}">
+          <label for="cast-track">Subtitle track</label>
+          <select id="cast-track">{% for code in cast_tracks %}<option value="{{ loop.index0 }}">{{ loop.index }} · {{ language_names.get(code, code) }}</option>{% endfor %}</select>
+          <button class="primary" type="submit">Prepare with subtitles</button>
+          <p id="cast-result" role="status"></p>
+        </form>
+        <p class="hint">When the copy is ready in Library, use its <strong>Open in VLC</strong> button and cast that copy.</p>
+      {% elif cast_tracks == [] %}<p>There is no separate text track to draw for casting. If the picture has no captions, use <strong>Library → Details → Download again</strong>.</p>
+      {% elif subtitle_count %}<p>Media Hub could not read this file for casting. Check FFmpeg and the saved MP4.</p>{% endif %}
+    {% elif drawn %}<p>The selected subtitles are drawn into this copy. They stay visible while casting. Play the original to change languages or switch them off.</p>
+    {% elif kind == 'continuous' %}<p>Matching subtitle tracks stay in the MP4. To display them while casting, choose a track when preparing the continuous video.</p>
     {% else %}<p>Each video keeps its own saved subtitle tracks. Check an item’s subtitle status in Library; availability can differ across this playlist.</p>{% endif %}
-    <p>For tracks included in the file, open VLC’s subtitle menu and choose the language you want. Media Hub includes supported text subtitles in new MP4 downloads when they can be saved.</p>
+    {% if not drawn %}<p>When watching on this device, open VLC’s subtitle menu and choose a saved track. VLC may disable this menu while casting.</p>
     <p class="hint">Sub/Dub describes the source version. A Sub label does not guarantee a separate subtitle track was saved. Subtitles already drawn into the picture cannot be switched off or changed as a track.</p>
+    {% endif %}
   </section>
   {% endif %}
   {% else %}

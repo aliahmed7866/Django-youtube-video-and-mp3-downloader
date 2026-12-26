@@ -37,6 +37,31 @@ if (typeof document !== 'undefined') {
     launch.href = urls.intent;
     launch.hidden = !/Android/i.test(navigator.userAgent);
     const input = document.querySelector('#vlc-url');
+    const form = document.querySelector('#subtitle-cast');
+    if (form) form.onsubmit = async event => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      button.disabled = true;
+      const status = document.querySelector('#cast-result');
+      status.textContent = 'Starting preparation…';
+      try {
+        const response = await fetch('/api/jobs/' + page.dataset.ident + '/cast', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json', 'X-CSRF-Token':form.dataset.token},
+          body: JSON.stringify({track: Number(document.querySelector('#cast-track').value)})
+        });
+        if (!response.ok) {
+          const data = await response.json();
+          status.textContent = data.error || 'Could not prepare the video.';
+          return;
+        }
+        location.assign('/#library');
+      } catch {
+        status.textContent = 'Could not reach Media Hub. Refresh this page and try again.';
+      } finally {
+        button.disabled = false;
+      }
+    };
     document.querySelector('#vlc-copy').onclick = async () => {
       input.focus(); input.select();
       try {

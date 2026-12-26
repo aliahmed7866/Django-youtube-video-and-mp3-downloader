@@ -55,6 +55,70 @@ def test_current_jwplayer_playlist_item_only(controls_driver):
     assert controls_driver.script(browser_probe.INSPECT)['subtitles'] == []
 
 
+def test_chia_styled_tracks_match_current_player_and_caption_index(controls_driver):
+    # The renderer counts caption slots from one. JW sees a blank blob for
+    # each styled slot, and other kinds of tracks don't consume an index.
+    state = subtitle_page(controls_driver, '''
+      <div class="jwplayer" id="megaplay-player"><video width="500" height="300"></video></div>
+    ''', '''
+      const container = document.querySelector('.jwplayer');
+      const tracks = [
+        {kind:'thumbnails',file:'https://media.example.org/preview.vtt'},
+        {kind:'captions',file:'https://media.example.org/fr.vtt',language:'fr'},
+        {kind:'chapters',file:'https://media.example.org/chapters.vtt'},
+        {kind:'captions',file:'blob:placeholder',label:'English'},
+        {kind:'subtitles',file:'blob:second',label:'Spanish'}
+      ];
+      window.jwplayer=()=>({getContainer:()=>container, getPlaylistItem:()=>({tracks}),
+        getCurrentCaptions:()=>2, getPlaylist:()=>[{tracks:[{file:'https://media.example.org/old.vtt'}]}]});
+      window.__mpStyledCaptions={
+        1:{url:'https://media.example.org/unrelated.ass',label:'French'},
+        2:{url:'https://media.example.org/real?lang=en',label:'English',fonts:['https://media.example.org/font']},
+        3:{url:'https://media.example.org/stale.ass',label:'Japanese'},
+        4:{url:'https://media.example.org/old.ass',label:'English'}};
+    ''')
+    tracks = state['subtitles']
+    assert [t['url'] for t in tracks] == ['https://media.example.org/fr.vtt', 'https://media.example.org/real?lang=en']
+    assert tracks[1]['label'] == 'English' and tracks[1]['default']
+    assert tracks[1]['language'] == 'en'
+    for url in ('http://127.0.0.1/en.ass', 'https://user:secret@media.example.org/en.ass', 'file:///tmp/en.ass'):
+        controls_driver.script('window.__mpStyledCaptions[2].url=arguments[0]', url)
+        checked = browser_probe.frame_subtitle_candidates(controls_driver.script(browser_probe.INSPECT), 0)
+        assert [t['url'] for t in checked] == ['https://media.example.org/fr.vtt']
+    controls_driver.script('window.__mpStyledCaptions[2].url="https://media.example.org/other.ass";'
+                           'document.querySelector(".jwplayer").id="other"')
+    assert len(controls_driver.script(browser_probe.INSPECT)['subtitles']) == 1
+    controls_driver.script('delete window.__mpStyledCaptions')
+
+
+def test_jw_caption_menu_without_playlist_files(controls_driver):
+    state = subtitle_page(controls_driver, '<div class="jwplayer" id="chosen"><video width="500" height="300"></video></div>', '''
+      window.jwplayer=()=>({getContainer:()=>document.getElementById('chosen'),
+        getCaptionsList:()=>[{id:'off',label:'Off'},{file:'https://media.example.org/dialogue.vtt',label:'English (CC)'}]});
+    ''')
+    assert [(t['url'], t['language']) for t in state['subtitles']] == [('https://media.example.org/dialogue.vtt', 'en')]
+
+
+def test_large_jw_menu_keeps_late_english_and_ignores_loaded_thumbnails(controls_driver):
+    state = subtitle_page(controls_driver, '<div class="jwplayer"><video width="500" height="300"></video></div>', '''
+      const tracks = Array.from({length:28}, (_,i)=>({kind:'captions',file:'https://media.example.org/'+i+'.vtt'}));
+      tracks.push({kind:'subtitles',label:'English',file:'https://media.example.org/en.vtt'});
+      window.jwplayer=()=>({getContainer:()=>document.querySelector('.jwplayer'),getConfig:()=>({tracks})});
+    ''')
+    assert len(state['subtitles']) == 24 and state['subtitles'][0]['language'] == 'en'
+    controls_driver.script('''
+      const video = document.querySelector('video');
+      Object.defineProperty(video,'readyState',{value:4});
+      const file='https://media.example.org/preview.vtt';
+      window.jwplayer=()=>({getContainer:()=>video.parentElement,
+        getPlaylistItem:()=>({tracks:[{kind:'thumbnails',file}]})});
+      performance.getEntriesByType=()=>[file,'https://media.example.org/dialogue'].map(name=>
+        ({name, startTime:performance.now(),initiatorType:'fetch',responseStatus:200,contentType:'text/vtt'}));
+    ''')
+    state = controls_driver.script(browser_probe.INSPECT)
+    assert [x['url'] for x in state['subtitles']] == ['https://media.example.org/dialogue']
+
+
 def test_videojs_remote_tracks_and_exposed_texttrack_urls(controls_driver):
     state = subtitle_page(controls_driver, '<div class="video-js" id="chosen"><video width="500" height="300"></video></div>', '''
       const video=document.querySelector('video');
@@ -155,8 +219,10 @@ def subtitle_site(player_site):
         def do_GET(self):
             path=urlsplit(self.path).path
             hits.append((path,self.headers.get('Sec-Fetch-Mode'),self.headers.get('Cookie','')))
-            if path in ('/direct','/manifest','/broken'):
-                body=(f'<title>Caption test</title><iframe width="600" height="400" src="/player{path}"></iframe>'
+            if path in ('/direct','/manifest','/broken','/styled'):
+                controls = ('<div id="servers-content"><div class="server-item" data-type="sub" data-server-name="HD-1">'
+                            '<a class="btn active">HD-1</a></div></div>') if path == '/styled' else ''
+                body=(f'<title>Caption test</title>{controls}<iframe width="600" height="400" src="/player{path}"></iframe>'
                       '<iframe title="Advertisement" src="/ad"></iframe>').encode()
                 mime='text/html'
             elif path == '/ad':
@@ -164,20 +230,32 @@ def subtitle_site(player_site):
             elif path.startswith('/player/'):
                 subtitle='/denied.vtt' if path.endswith('/broken') else '/en.vtt'
                 source="v.src='/stream';v.play();"
-                if path.endswith('/manifest'):
+                if path in ('/player/manifest', '/player/styled'):
                     source="""const m=new MediaSource();v.src=URL.createObjectURL(m);
                       await new Promise(r=>m.addEventListener('sourceopen',r,{once:true}));
                       const b=m.addSourceBuffer('video/webm; codecs="vp8,vorbis"');
                       b.appendBuffer(await (await fetch('/stream')).arrayBuffer());
                       await new Promise(r=>b.addEventListener('updateend',r,{once:true}));
                       m.duration=600;v.play();await (await fetch('/master.m3u8')).text();"""
-                body=(f'<video id=v width="500" height="300" muted controls loop><track kind="subtitles" srclang="en" label="English" src="{subtitle}"></video>'
-                      f'<script>document.cookie="visitor=captions;path=/;secure";(async()=>{{{source}}})()</script>').encode()
+                markup = f'<video id=v width="500" height="300" muted controls loop><track kind="subtitles" srclang="en" label="English" src="{subtitle}"></video>'
+                if path == '/player/styled':
+                    markup = '<div id="megaplay-player"><video id=v width="500" height="300" muted controls loop></video></div>'
+                    source += """
+                      setTimeout(()=>{
+                        const root=v.parentElement;
+                        root.className='jwplayer';
+                        const blank=URL.createObjectURL(new Blob(['WEBVTT\\n\\n'],{type:'text/vtt'}));
+                        window.__mpStyledCaptions={1:{url:'/captions?id=private-caption-id',label:'English'}};
+                        window.jwplayer=()=>({getContainer:()=>root,getPlaylistItem:()=>({tracks:[
+                            {kind:'thumbnails',file:'/wrong.vtt'},
+                            {kind:'captions',file:blank,label:'English'}]})});
+                      }, 3200);"""
+                body=(markup + f'<script>document.cookie="visitor=captions;path=/;secure";(async()=>{{{source}}})()</script>').encode()
                 mime='text/html'
-            elif path == '/en.vtt':
+            elif path in ('/en.vtt','/captions'):
                 if self.headers.get('Sec-Fetch-Mode') != 'cors' or 'visitor=captions' not in self.headers.get('Cookie',''):
                     self.send_error(403);return
-                body=VTT;mime='text/vtt'
+                body, mime = (ASS, 'text/plain') if path == '/captions' else (VTT, 'text/vtt')
             elif path == '/denied.vtt':
                 self.send_error(403);return
             elif path == '/master.m3u8':
@@ -221,3 +299,20 @@ def test_live_selected_frame_subtitle_handoff(mode,subtitle_site,tmp_path):
     assert '/wrong.vtt' not in [path for path,_,_ in hits]
     assert 'subtitle_candidates' not in data
     assert data['source']=='files' if mode=='manifest' else data['source'].endswith('/stream')
+
+
+def test_late_styled_caption_reaches_finished_mp4(subtitle_site, tmp_path):
+    env, hits = subtitle_site
+    hits.clear()
+    result = subprocess.run([sys.executable, '-m', 'mediahub.public_download', 'video', '720', str(tmp_path),
+                             'https://media.example.org/styled', 'browser'],
+                            env=env, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(next(line[7:] for line in result.stdout.splitlines() if line.startswith('RESULT:')))
+    assert data['subtitle_status'] == 'included' and data['subtitle_languages'] == ['eng'], result.stderr
+    assert data['subtitle_count'] == 1
+    assert 'private-caption-id' not in result.stdout + result.stderr
+    assert [path for path, _, _ in hits if path in ('/captions', '/wrong.vtt')] == ['/captions']
+    text = subprocess.run(['ffmpeg', '-v', 'error', '-i', data['filepath'], '-map', '0:s:0', '-f', 'srt', '-'],
+                          check=True, capture_output=True, text=True).stdout
+    assert 'A subtitle.' in text and '00:00:00,000 --> 00:00:01,000' in text

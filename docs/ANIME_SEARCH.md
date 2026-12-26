@@ -68,8 +68,10 @@ not a live playback or download test of the sites.
 - Sub/Dub comes from a result's own labels or the selected AllManga language catalog.
   Unlabelled results remain unknown. The episode step separately checks explicit track evidence
   in labels, track containers or known episode paths. Strict filters never silently include unknown tracks.
-- Language labels describe the source's advertised version. Subtitle file downloads, burning in
-  subtitles, audio-track conversion, and automatic equivalent-episode matching are not added.
+- Language labels describe the source's advertised version. Check **Library** for the saved
+  subtitle result. Browser playback checks the selected player's manual captions, including
+  styled tracks in a Chia Anime embed. The saved MP4 keeps supported text as selectable tracks.
+  There is no automatic matching across episode sources or translation of audio.
 - Successful complete searches cache for ten minutes; errors, partial results and cancellations
   are not cached. Source configuration changes invalidate the cache key. Twenty cache entries
   and twelve recent jobs are kept in memory. Restart clears search results but keeps source settings.

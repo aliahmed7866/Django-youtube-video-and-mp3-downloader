@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
+import tempfile
 import threading
 from urllib.parse import parse_qs, urlsplit
 
@@ -98,6 +100,7 @@ def create_app(data_dir=None):
     app.config.update(MAX_CONTENT_LENGTH=8192, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict', SESSION_COOKIE_NAME='mediahub_session')
     app.extensions['store'] = store
     browser_check_lock = threading.Lock()
+    preview_slots = threading.BoundedSemaphore(2)
 
     @app.before_request
     def protect():
@@ -265,6 +268,36 @@ def create_app(data_dir=None):
         if path is None:
             abort(404)
         return send_file(path, as_attachment=request.args.get('play') != '1', download_name=path.name, conditional=True)
+
+    @app.get('/api/jobs/<ident>/subtitles/<int:index>.vtt')
+    def preview_subtitles(ident, index):
+        """Expose one saved MP4 text stream to the browser's native CC menu."""
+        job = store.get(ident)
+        path = ready_path(store, job)
+        if path is None or job['kind'] != 'video' or not 0 <= index < job['subtitle_count']:
+            abort(404)
+        if not preview_slots.acquire(blocking=False):
+            abort(503)
+        try:
+            # Keep conversion local and bounded. A browser normally requests
+            # only the default track and any others explicitly selected.
+            limit = 8 * 1024**2
+            with tempfile.TemporaryFile() as output:
+                subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+                                '-f', 'mov', '-i', str(path), '-map', f'0:s:{index}', '-fs', str(limit),
+                                '-f', 'webvtt', 'pipe:1'], stdout=output, stderr=subprocess.DEVNULL,
+                               check=True, timeout=20)
+                if output.tell() >= limit:
+                    abort(413)
+                output.seek(0)
+                body = output.read(limit)
+        except (OSError, subprocess.SubprocessError):
+            abort(422)
+        finally:
+            preview_slots.release()
+        if not body.startswith(b'WEBVTT') or b'-->' not in body:
+            abort(422)
+        return app.response_class(body, mimetype='text/vtt')
 
     from .anime_search import install_anime
     install_anime(app, store)

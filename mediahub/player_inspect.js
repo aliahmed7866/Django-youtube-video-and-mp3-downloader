@@ -69,32 +69,86 @@ const manifests = performance.getEntriesByType('resource').filter(entry => {
 const advertising = Boolean(query('.vjs-ad-playing,.jw-flag-ads,[data-ad-playing="true"]').some(visible) || skip);
 // Read published caption URLs only from the selected player. Never scan every
 // script/global for URLs: those can belong to ads, previews or other episodes.
-const subtitles = [], subtitleURLs = new Set();
+const subtitleURLs = new Map(), nonCaptionURLs = new Set();
+let subtitleHint = /^(?:sub|subbed)$/i.test(serverType);
+const captionKind = track => ['subtitles', 'captions'].includes(String(track?.kind || 'subtitles').toLowerCase());
+const languageNames = new Map(Object.entries({
+  english:'en',eng:'en',en:'en',japanese:'ja',spanish:'es',french:'fr',german:'de',italian:'it',
+  portuguese:'pt',arabic:'ar',chinese:'zh',korean:'ko',russian:'ru',hindi:'hi',indonesian:'id',
+  thai:'th',vietnamese:'vi',turkish:'tr',polish:'pl',dutch:'nl',ukrainian:'uk',malay:'ms'
+}));
+const captionLanguage = (code, name) => {
+  const value = String(code || '').trim();
+  if (/^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/i.test(value) && value.toLowerCase() !== 'und') return value.slice(0,80);
+  // JW tracks often have a display label only, e.g. "English (CC)".
+  return languageNames.get((name || value).toLowerCase().split(/\b/,1)[0]) || '';
+};
 const addSubtitle = (track, source, timing = {}) => {
-  if (!track || subtitles.length >= 24) return;
+  if (!track) return;
   const metadata = track.track || track;
-  const kind = String(metadata.kind || 'subtitles').toLowerCase();
-  if (!['subtitles', 'captions'].includes(kind)) return;
   const raw = track.src || track.file || track.url;
   if (typeof raw !== 'string' || !raw || raw.length > 8000) return;
   try {
+    if (captionKind(metadata) && source !== 'resource') subtitleHint = true;
     const url = new URL(raw, document.baseURI);
-    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || subtitleURLs.has(url.href)) return;
-    subtitleURLs.add(url.href);
-    subtitles.push({url:url.href, language:String(track.srclang || metadata.language || '').slice(0,80),
-      label:String(track.label || metadata.label || '').slice(0,120), default:Boolean(track.default || metadata.default),
+    if (!captionKind(metadata)) { nonCaptionURLs.add(url.href); return; }
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || nonCaptionURLs.has(url.href)) return;
+    const name = String(track.label || metadata.label || '').trim().slice(0,120);
+    const language = captionLanguage(track.srclang || metadata.language || metadata.lang, name);
+    const preferred = Boolean(track.default || metadata.default);
+    const existing = subtitleURLs.get(url.href);
+    if (existing) {
+      existing.language ||= language;
+      existing.label ||= name;
+      existing.default ||= preferred;
+      return;
+    }
+    subtitleURLs.set(url.href, {url:url.href, language, label:name, default:preferred,
       ext:typeof track.ext === 'string' ? track.ext.slice(0,16) : '', source, ...timing});
   } catch {}
 };
 if (video && !advertising && !locked && !video.mediaKeys && !window.__mediaHubEncrypted) {
-  [...video.querySelectorAll('track')].slice(0,24).forEach(track => addSubtitle(track, 'track'));
-  [...(video.textTracks || [])].slice(0,24).forEach(track => addSubtitle(track, 'text-track'));
+  [...video.querySelectorAll('track')].slice(0,128).forEach(track => addSubtitle(track, 'track'));
+  [...(video.textTracks || [])].slice(0,128).forEach(track => addSubtitle(track, 'text-track'));
   try {
     const container = video.closest('.jwplayer');
     const player = container && typeof window.jwplayer === 'function' && window.jwplayer(container.id || container);
-    if (player?.getContainer?.()?.contains(video)) {
-      const item = player.getPlaylist?.()?.[player.getPlaylistIndex?.() || 0];
-      (Array.isArray(item?.tracks) ? item.tracks : []).slice(0,24).forEach(track => addSubtitle(track, 'jwplayer'));
+    const owner = player?.getContainer?.();
+    if (owner?.contains(video)) {
+      subtitleHint = true;
+      const read = method => { try { return player[method]?.(); } catch { return null; } };
+      const index = read('getPlaylistIndex');
+      const current = list => Array.isArray(list) && (Number.isInteger(index) || list.length === 1)
+        ? list[index ?? 0] : null;
+      const menu = read('getCaptionsList');
+      let tracks = read('getPlaylistItem')?.tracks;
+      if (!tracks?.length) tracks = current(read('getPlaylist'))?.tracks;
+      if (!tracks?.length) {
+        const config = read('getConfig');
+        tracks = current(config?.playlist)?.tracks ||
+          (!config?.playlist?.length && !index && config?.tracks);
+      }
+      // MegaPlay hands JW an empty VTT blob for styled captions. The
+      // renderer publishes their URLs by one-based caption slot. Never
+      // enumerate another player's map, fonts, playlist or resource URLs.
+      const styled = owner === container && container.id === 'megaplay-player' && videos.length === 1 && window.__mpStyledCaptions;
+      const selected = read('getCurrentCaptions');
+      let slot = 0;
+      for (const track of (Array.isArray(tracks) ? tracks.slice(0,128) : [])) {
+        if (!track || !captionKind(track)) { addSubtitle(track, 'jwplayer'); continue; }
+        slot++;
+        const entry = styled?.[slot];
+        if (entry?.url && String(track.file || track.src || '').startsWith('blob:') &&
+            (!entry.label || !track.label || entry.label === track.label)) {
+          addSubtitle({url:entry.url, label:track.label || entry.label, language:track.language || track.srclang,
+            default:track.default || selected === slot}, 'jw-styled');
+        } else {
+          addSubtitle(track, 'jwplayer');
+        }
+      }
+      if (Array.isArray(menu)) menu.slice(0,128).forEach(track => {
+        if (track?.id !== 'off') addSubtitle(track, 'jw-menu');
+      });
     }
   } catch {}
   try {
@@ -102,7 +156,7 @@ if (video && !advertising && !locked && !video.mediaKeys && !window.__mediaHubEn
     const player = container && window.videojs?.getPlayer?.(container.id);
     if (player?.el?.()?.contains(video)) {
       const tracks = player.remoteTextTrackEls?.() || player.remoteTextTracks?.() || [];
-      Array.from(tracks).slice(0,24).forEach(track => addSubtitle(track, 'videojs'));
+      Array.from(tracks).slice(0,128).forEach(track => addSubtitle(track, 'videojs'));
     }
   } catch {}
   // ASS renderers such as JASSUB can fetch tracks without HTML <track> nodes.
@@ -116,13 +170,24 @@ if (video && !advertising && !locked && !video.mediaKeys && !window.__mediaHubEn
     performance.getEntriesByType('resource').filter(entry => {
       if (!['fetch','xmlhttprequest','track','other'].includes(entry.initiatorType) || entry.startTime < since ||
           performance.now()-entry.startTime > 30000 || entry.name.length > 8000) return false;
-      try { return /\.(?:vtt|srt|ass|ssa)$/i.test(new URL(entry.name).pathname); } catch { return false; }
+      try {
+        return /\.(?:vtt|srt|ass|ssa)$/i.test(new URL(entry.name).pathname) ||
+          /^(?:text\/(?:vtt|x-ass|x-ssa)|application\/x-subrip)(?:;|$)/i.test(entry.contentType || '');
+      } catch { return false; }
     }).slice(-24).forEach(entry => addSubtitle({url:entry.name}, 'resource', {
       age:Math.max(0,performance.now()-entry.startTime)/1000, status:entry.responseStatus || 0}));
   }
 } else if (advertising) {
   // Keep an ad's resource history from being reused when content resumes.
   window.__mediaHubSubtitleScope = {video, src, since:performance.now()};
+}
+// Large menus may place English after dozens of other languages. Apply
+// the frame limit only after giving English and the active track priority.
+const subtitles = [...subtitleURLs.values()];
+if (subtitles.length > 24) {
+  const priority = t => (/^en(?:g)?(?:[-_]|$)/i.test(t.language) ? 2 : 0) + Number(t.default);
+  subtitles.sort((a,b) => priority(b) - priority(a));
+  subtitles.length = 24;
 }
 const frameList = query('iframe').filter(el => visible(el) && !adContainer(el) &&
   !/(?:^|[\W_])(?:advert|advertisement|banner|sponsor)(?:[\W_]|$)/i.test(
@@ -137,7 +202,7 @@ return {
   sourceKind: src.startsWith('blob:') ? 'blob' : src.startsWith('data:') ? 'data' : /^https?:/.test(src) ? 'http' : video?.srcObject ? 'stream' : 'none',
   readyState: video?.readyState || 0,
   mediaDuration: Number.isFinite(video?.duration) ? Math.round(video.duration) : null,
-  manifests, subtitles,
+  manifests, subtitles, subtitleHint,
   controlCount: controls.length,
   challenge: /(?:verify (?:you are|you're) human|checking your browser|complete the captcha)/i.test((document.body?.innerText || '').slice(0,1500)),
   locked, encrypted: Boolean(window.__mediaHubEncrypted || video?.mediaKeys),

@@ -4,7 +4,9 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from mediahub.app import create_app
+from mediahub.public_download import save_media
 from test_anime import anime_ui
+from test_subtitles import VTT, SRT, video
 
 
 @pytest.fixture
@@ -39,6 +41,68 @@ def test_vlc_can_seek_without_a_browser_session(setup, kind, mime):
     assert response.headers['Content-Disposition'].startswith('inline;')
     assert client.get(url, headers={'Range':'bytes=100-200'}).status_code == 416
     assert client.get(url, headers={'Host':'attacker.example'}).status_code == 403
+
+
+def captioned_job(store, video, *, french=SRT):
+    job, path = saved(store)
+    en, fr = video.with_suffix('.vtt'), video.with_suffix('.srt')
+    en.write_bytes(VTT)
+    fr.write_bytes(french)
+    metadata = save_media([video], 'video', '720', path,
+                          [{'path': en, 'language': 'en'}, {'path': fr, 'language': 'fr'}])
+    store.update(job['id'], **metadata)
+    return job['id'], path
+
+
+def test_browser_preview_reads_only_saved_mp4_streams(setup, video):
+    _, client, store = setup
+    ident, path = captioned_job(store, video)
+    before = path.read_bytes()
+    url = f'/api/jobs/{ident}/subtitles/'
+    first = client.get(url + '0.vtt')
+    assert first.status_code == 200 and first.mimetype == 'text/vtt'
+    assert first.data.startswith(b'WEBVTT') and b'Hello from subtitles' in first.data
+    assert b'00:00.500 --> 00:01.750' in first.data
+    assert b'Bonjour' in client.get(url + '1.vtt').data
+    assert first.headers['Cache-Control'] == 'no-store'
+    assert path.read_bytes() == before
+    for invalid in ('-1.vtt', '2.vtt', '0:1.vtt'):
+        assert client.get(url + invalid).status_code == 404
+    store.update(ident, status='processing')
+    assert client.get(url + '0.vtt').status_code == 404
+    store.update(ident, status='complete', filename=str(video))
+    assert client.get(url + '0.vtt').status_code == 404
+    store.update(ident, filename=str(path.relative_to(store.root)))
+    path.write_bytes(b'bad MP4')
+    assert client.get(url + '0.vtt').status_code == 422
+    path.unlink()
+    assert client.get(url + '0.vtt').status_code == 404
+
+
+def test_preview_loads_default_cues_and_can_change_language(anime_ui, video):
+    driver, url, store = anime_ui
+    captioned_job(store, video)
+    driver.cdp('Emulation.setDeviceMetricsOverride', width=360, height=800, deviceScaleFactor=1, mobile=True)
+    driver.call('/url', {'url': url + '#library'})
+    def wait(expression):
+        deadline = time.monotonic() + 8
+        while not driver.script('return ' + expression):
+            assert time.monotonic() < deadline, expression
+            time.sleep(.05)
+    wait(r'document.querySelector("[data-focus-key$=\":play\"]")')
+    driver.script(r'document.querySelector("[data-focus-key$=\":play\"]").click()')
+    wait('document.querySelector("#player-body video")?.textTracks[0]?.cues?.length')
+    assert driver.script('''
+      const tracks=document.querySelector('#player-body video').textTracks;
+      return [tracks.length, tracks[0].mode, tracks[0].label, tracks[0].cues[0].text, tracks[1].label];
+    ''') == [2, 'showing', 'English', 'Hello from subtitles', 'French']
+    driver.script('''
+      const tracks=document.querySelector('#player-body video').textTracks;
+      tracks[0].mode='disabled'; tracks[1].mode='showing';
+    ''')
+    wait('document.querySelector("#player-body video").textTracks[1].cues?.[0]?.text==="Bonjour"')
+    driver.script("document.querySelector('#close-player').click()")
+    wait('!document.querySelector("#player-body video")')
 
 
 def batch(store):

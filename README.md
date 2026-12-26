@@ -60,7 +60,8 @@ Copies you saved separately and other collections stay in place.
 ### Cast consecutive videos with VLC
 
 1. In a collection with at least two consecutive saved videos, choose **Continuous video**.
-2. Pick the first and last items, check temporary space and tap **Prepare video**.
+2. Pick the first and last items. For subtitles on the TV, choose a track under
+   **Subtitles for casting**. Check temporary space and tap **Prepare video**.
 3. Tap **Open in VLC** on the prepared copy. In VLC on the same phone, tap Cast and choose
    your Chromecast. Keep Termux, Media Hub and VLC running. Skip to just before the first
    chapter ends to check the transition on your TV.
@@ -71,9 +72,9 @@ request at each chapter. The phone runs the Cast session. Media Hub stays on loo
 Only selected, finished items are included. Preparing another selection requires clearing
 the previous copy. Removing any included item also clears its temporary copy.
 
-FFmpeg copies matching H.264 MP4 video, AAC audio if present, and embedded MP4 text
-subtitles. Different dimensions, stream layouts, time bases or languages can prevent a join.
-Chromecast may not display selectable subtitles. Use the playlist below if formats differ or
+By default FFmpeg copies matching H.264 MP4 video, AAC audio if present, and embedded MP4
+text subtitles. Different dimensions, stream layouts, time bases or languages can prevent
+a join. Drawing a track re-encodes the temporary video. Use the playlist below if formats differ or
 space is limited. Preparation checks for the selected files' size plus 5% and 256 MiB free.
 The copy expires after the running time plus 12 hours, or when Media Hub stops. An interrupted
 shutdown leaves cleanup for the next service start.
@@ -99,19 +100,40 @@ This handoff plays finished downloads, including the Sub/Dub version you selecte
 source streams continue through the existing downloader; source page links and temporary browser
 cookies are not exported to VLC.
 
-New MP4 downloads automatically include supported subtitle tracks when Media Hub can
-discover and save them: direct, manually supplied VTT, SRT, ASS and SSA tracks, plus embedded
-text subtitles. Up to eight tracks are kept, prioritizing English and default tracks. Segmented
-subtitle streams and sources offering only automatic captions are reported as unsupported or
-unavailable. MP4 preserves dialogue and timing, but complex ASS layouts, fonts and effects are
-not preserved. In VLC, open the subtitle menu and choose a language. The tracks stay
-inside the MP4 when you use **Save file**; they do not require a separate subtitle download.
-Library reports **Subtitles included**, **No separate subtitles found**, or a partial/unavailable
-warning. Open **Details → Diagnostics** for subtitle download failures. A missing separate track
-does not rule out subtitles already drawn into the picture; those cannot be switched as tracks.
-Older downloads show no checked subtitle result. Use **Details → Download again** if you need
-Media Hub to look for subtitle tracks; your existing file stays available. The same action is
-available when subtitle tracks could not be fully saved. MP3 downloads do not include video subtitles.
+### Subtitles on saved videos
+
+Check the episode in **Library**. When you see **Subtitles included**, tap **Play** to see
+the first track. Use the player's **CC** menu or VLC's subtitle menu to change languages.
+The browser reads the track locally from the saved MP4. **Save file** keeps the tracks inside it.
+
+#### Casting one video with subtitles
+
+VLC can disable subtitle selection while casting. Open **Details → Subtitles in VLC**.
+This page checks the actual MP4 for text tracks, including older downloads. Choose a language
+and tap **Prepare with subtitles**. When the temporary copy appears at the top of Library,
+use **Open in VLC** on that copy and cast it. The words are part of the picture on the TV.
+Use **Clear temporary copy** after watching. The original and its switchable tracks stay intact.
+
+This runs on your phone and can take several minutes and extra battery. You need space
+for a second video, which may be larger. Only one temporary copy can be active. You can
+cancel preparation from Library. The same expiry and cleanup apply as for continuous video.
+
+#### Recovering missing tracks
+
+If the episode has no separate tracks, is missing English, or shows a partial, unavailable
+or unchecked result, use **Details → Download again**. This queues a fresh download at the
+same quality and leaves the original file available. When Auto found the video on a public
+page but missed its subtitles, **Download again with browser playback** checks the player
+itself if Chromium is installed. Direct file links and supported social sites retain their
+original mode. **Details → Diagnostics** shows what the player advertised and how many
+tracks reached the MP4. Text already drawn into the picture cannot be switched off.
+
+Browser playback allows up to five seconds for delayed caption lists on subtitled players,
+within the normal discovery timeout. For Chia Anime's MegaPlay player, Media Hub matches
+styled caption placeholders to the current player's ASS files. It saves up to eight
+manual VTT, SRT, ASS, SSA or embedded text tracks, preferring English and default tracks.
+MP4 keeps dialogue and timing but loses complex ASS layouts, fonts and effects. Segmented,
+automatic-only and bitmap captions are unsupported. MP3 downloads have no subtitles.
 
 Android handoff follows [Chrome's intent URI documentation](https://developer.chrome.com/docs/android/intents)
 and VLC's [published Android intent filters](https://github.com/videolan/vlc-android/blob/master/application/vlc-android/AndroidManifest.xml).

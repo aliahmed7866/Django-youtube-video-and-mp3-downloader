@@ -125,19 +125,30 @@ const active = job => ['queued', 'downloading', 'processing', 'cancelling'].incl
 function transferRate(bytes) {
   return bytes < 1000000 ? Math.max(1, Math.round(bytes / 1000)) + ' KB/s' : (bytes / 1000000).toFixed(1) + ' MB/s';
 }
-function subtitleInfo(job) {
-  if (job.kind !== 'video' || job.status !== 'complete') return null;
+function subtitleCodes(job) {
   let languages = job.subtitle_languages || [];
   if (typeof languages === 'string') { try { languages = JSON.parse(languages); } catch { languages = []; } }
-  if (!Array.isArray(languages)) languages = [];
-  languages = [...new Set(languages.filter(value => typeof value === 'string' && value.trim()).map(value => {
-    try { return new Intl.DisplayNames(['en'], {type:'language'}).of(value.replaceAll('_','-')); } catch { return value; }
-  }))];
+  return Array.isArray(languages) ? languages.filter(value => typeof value === 'string' && value.trim()) : [];
+}
+function subtitleName(code) {
+  try { return new Intl.DisplayNames(['en'], {type:'language'}).of(code.replaceAll('_','-')); } catch { return code; }
+}
+function retryWithPlayer(job) {
+  // A page extractor can find the MP4 without running the player's
+  // caption setup. Only switch on an explicit retry of a saved video page.
+  if (job.mode !== 'auto' || job.kind !== 'video' || job.file_bytes === 0 ||
+      $('#browser-mode').dataset.available !== 'yes' || socialSources.has(source(job.url))) return false;
+  const path = job.url.split(/[?#]/, 1)[0];
+  return !/\.(?:mp4|m4v|webm|mkv|mov|avi|flv|ts|m3u8|mpd|ogv|mpg|mpeg)$/i.test(path);
+}
+function subtitleInfo(job) {
+  if (job.kind !== 'video' || job.status !== 'complete') return null;
+  const languages = [...new Set(subtitleCodes(job).map(subtitleName))];
   const names = languages.slice(0,4).join(', ') + (languages.length > 4 ? ` +${languages.length - 4} more` : '');
   const included = names ? ` · ${names}` : Number(job.subtitle_count) > 0 ? ` · ${job.subtitle_count} track(s)` : '';
   const states = {
-    included: {summary:'Subtitles included' + included, detail:'Choose an embedded subtitle track from the subtitle menu in VLC.'},
-    none: {summary:'No separate subtitles found', detail:'The video may still have subtitles already drawn into the picture.'},
+    included: {summary:'Subtitles included' + included, detail:'Choose an embedded subtitle track in VLC or use the CC menu in Play. For casting, open Subtitles in VLC and prepare a copy with visible subtitles.'},
+    none: {summary:'No separate subtitles found', detail:'The video may still have subtitles already drawn into the picture. Download again to check for separate tracks and keep your original file.'},
     partial: {summary:'Subtitles partly saved' + included, detail:'Some available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},
     unavailable: {summary:'Subtitles could not be saved', detail:'The video is ready, but the available subtitle tracks could not be saved. Open Diagnostics for the download details.', warning:true},
     unknown: {summary:'', detail:'Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.'}
@@ -203,6 +214,24 @@ function openPlayer(job) {
   $('#player-title').textContent = job.title || 'Preview';
   $('#player-message').textContent = '';
   $('#player-body').replaceChildren(player);
+  if (job.kind === 'video' && job.subtitle_count) {
+    const codes = subtitleCodes(job);
+    for (let index = 0; index < job.subtitle_count; index++) {
+      const track = document.createElement('track');
+      track.kind = 'subtitles';
+      // The summary lists unique languages. With duplicates only the
+      // first stream is guaranteed to match the order of the summary.
+      const code = codes.length === job.subtitle_count || !index ? codes[index] : '';
+      if (code && code !== 'und') track.srclang = code;
+      track.label = track.srclang ? subtitleName(code) : 'Track ' + (index + 1);
+      track.default = index === 0;
+      track.addEventListener('error', () => {
+        if (player.isConnected && !player.error) $('#player-message').textContent = 'Could not display that subtitle track here. Try Open in VLC.';
+      });
+      track.src = '/api/jobs/' + job.id + '/subtitles/' + index + '.vtt';
+      player.append(track);
+    }
+  }
   const vlc = MediaHubVLC.link('jobs', job.id, 'Open in VLC', job.kind === 'audio', job.title || '');
   vlc.className = 'secondary';
   vlc.addEventListener('click', () => player.pause());
@@ -378,14 +407,17 @@ function render() {
         const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; extraActions.append(save);
       }
       if (subtitles) { const help = node('a','Subtitles in VLC'); help.href = `/vlc/jobs/${job.id}#vlc-subtitles`; extraActions.append(help); }
-      if (job.file_bytes === 0 || (subtitles && !['included','none'].includes(job.subtitle_status))) {
-        const again = node('button','Download again'); again.dataset.focusKey = job.id + ':download-again';
+      const hasEnglish = subtitleCodes(job).some(code => /^en(?:g)?(?:[-_]|$)/i.test(code));
+      if (job.file_bytes === 0 || (subtitles && (job.subtitle_status !== 'included' || !hasEnglish))) {
+        const usePlayer = retryWithPlayer(job);
+        const again = node('button', usePlayer ? 'Download again with browser playback' : 'Download again');
+        again.dataset.focusKey = job.id + ':download-again';
         again.onclick = async () => {
           again.disabled = true;
           try {
             let backups = job.backups || [];
             if (typeof backups === 'string') { try { backups = JSON.parse(backups); } catch { backups = []; } }
-            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
+            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:usePlayer ? 'browser' : job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
             message(job.file_bytes === 0 ? 'Added a new download.' : 'Added a new download to check available subtitles. Your saved file is unchanged.');
             await viewSeries('');
           } catch (error) { message(error.message); }

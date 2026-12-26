@@ -1,4 +1,4 @@
-"""Prepare a single seekable MP4 for VLC renderers that drop between tracks."""
+"""Prepare a temporary, seekable MP4 for VLC, optionally with visible captions."""
 import json
 import math
 import re
@@ -14,6 +14,7 @@ from .vlc import ready_path
 RESERVE = 256 * 1024**2
 LIFETIME = 12 * 60 * 60
 INCOMPATIBLE = 'These videos have different tracks or formats. Choose a shorter matching range or use the VLC playlist.'
+NO_TRACK = 'This subtitle track is missing or empty. Check the saved video in Library and try Download again.'
 
 
 class UnsupportedVideo(ValueError):
@@ -52,6 +53,16 @@ class Cast:
         self.process = None
         self.timer = None
 
+    @staticmethod
+    def subtitle_tracks(path):
+        """Read the actual MP4 on the VLC help page, including older, unindexed downloads."""
+        try:
+            streams, _ = probe(path)
+            return [s.get('tags', {}).get('language') or 'und' for s in streams
+                    if s['codec_type'] == 'subtitle'][:8]
+        except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError, OverflowError):
+            return None
+
     def status(self):
         with self.lock:
             if not self.current:
@@ -59,23 +70,38 @@ class Cast:
             result = dict(self.current)
             if result['state'] == 'preparing':
                 try:
-                    written = self.path.stat().st_size
-                    result['progress'] = min(99, int(100 * written / result['bytes']))
+                    if result['track'] is not None:
+                        # Re-encoded size varies. Measure the timestamp instead.
+                        with self.path.with_name('progress.txt').open('rb') as progress:
+                            progress.seek(max(0, progress.seek(0, 2) - 2048))
+                            times = re.findall(rb'out_time_us=(\d+)\n', progress.read())
+                        percent = 100 * int(times[-1]) / self.duration_us if times else 0
+                    else:
+                        percent = 100 * self.path.stat().st_size / result['bytes']
+                    result['progress'] = min(99, int(percent))
                 except OSError:
                     result['progress'] = 0
             return result
 
-    def prepare(self, ident, ids):
-        if not isinstance(ids, list) or not 2 <= len(ids) <= 500 or not all(isinstance(i, str) for i in ids):
+    def prepare(self, ident, ids, track=None, *, single=False):
+        if (single or track is not None) and (type(track) is not int or not 0 <= track < 8):
+            raise ValueError('Choose a saved subtitle track.')
+        if not single and (not isinstance(ids, list) or not 2 <= len(ids) <= 500 or not all(isinstance(i, str) for i in ids)):
             raise ValueError('Choose at least two consecutive saved videos.')
         with self.lock:
             if self.current:
-                raise ValueError('Clear the previous continuous video before preparing another.')
-            jobs = self.store.batch_jobs(ident)
-            start = next((n for n, j in enumerate(jobs) if j['id'] == ids[0]), None)
-            chosen = jobs[start:start + len(ids)] if start is not None else []
-            if [j['id'] for j in chosen] != ids or any(j['kind'] != 'video' for j in chosen):
-                raise ValueError('Select consecutive videos from one collection.')
+                raise ValueError('Clear the previous temporary video in Library before preparing another.')
+            if single:
+                job = self.store.get(ident)
+                if not job or job['kind'] != 'video':
+                    raise ValueError('Choose a saved video in Library.')
+                ids, chosen = [ident], [job]
+            else:
+                jobs = self.store.batch_jobs(ident)
+                start = next((n for n, j in enumerate(jobs) if j['id'] == ids[0]), None)
+                chosen = jobs[start:start + len(ids)] if start is not None else []
+                if [j['id'] for j in chosen] != ids or any(j['kind'] != 'video' for j in chosen):
+                    raise ValueError('Select consecutive videos from one collection.')
             files = [ready_path(self.store, job) for job in chosen]
             if not all(files):
                 raise ValueError('One of these videos is missing or unfinished. Check the collection again.')
@@ -89,9 +115,10 @@ class Cast:
             self.path = self.store.root / ('.mediahub-cast-' + key) / 'continuous.mp4'
             self.path.parent.mkdir(mode=0o700)
             self.ids = set(ids)
-            self.current = dict(id=key, collection=ident, state='preparing', count=len(ids),
+            self.current = dict(id=key, collection=chosen[0]['batch_id'], state='preparing', count=len(ids),
+                                track=track, title=chosen[0]['title'] if single else '',
                                 first=chosen[0]['episode_label'], last=chosen[-1]['episode_label'], bytes=size)
-            threading.Thread(target=self.build, args=(key, self.path, files, chosen),
+            threading.Thread(target=self.build, args=(key, self.path, files, chosen, track),
                              daemon=True, name='continuous-video').start()
             return self.status()
 
@@ -128,9 +155,24 @@ class Cast:
             if self.current and not self.ids.isdisjoint(ids):
                 self.discard(self.current['id'])
 
-    def build(self, key, output, files, jobs):
+    def run_ffmpeg(self, key, folder, args, timeout):
+        with self.lock:
+            if not self.matches(key):
+                raise OSError('Cancelled')
+            proc = self.process = subprocess.Popen(args, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            if proc.wait(timeout=timeout):
+                raise OSError('Could not prepare temporary video')
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+
+    def build(self, key, output, files, jobs, track):
         folder = output.parent
         error = 'Could not prepare this video. Check free space and FFmpeg, or use the VLC playlist.'
+        if track is not None:
+            error = 'Could not draw subtitles. Check free space and FFmpeg subtitle support. Your saved video is unchanged.'
         try:
             elapsed = 0
             chapters = [';FFMETADATA1']
@@ -140,6 +182,8 @@ class Cast:
                     if not self.matches(key):
                         return
                 streams, duration = probe(path)
+                if track is not None and track >= sum(s['codec_type'] == 'subtitle' for s in streams):
+                    raise UnsupportedVideo(NO_TRACK)
                 if index == 0:
                     reference = streams
                 elif streams != reference:
@@ -153,27 +197,49 @@ class Cast:
                 elapsed += duration
             (folder / 'list.txt').write_text('\n'.join(manifest) + '\n')
             (folder / 'chapters.txt').write_text('\n'.join(chapters) + '\n')
-            # Let the MP4 muxer correct overlapping AAC encoder delay at joins.
-            args = ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
-                    '-f', 'concat', '-safe', '1', '-i', 'list.txt', '-f', 'ffmetadata', '-i', 'chapters.txt',
-                    '-map', '0:v:0', '-map', '0:a?', '-map', '0:s?', '-map_chapters', '1', '-c', 'copy',
-                    '-movflags', '+faststart', output.name]
-            with self.lock:
-                if not self.matches(key):
-                    return
-                proc = self.process = subprocess.Popen(args, cwd=folder, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                if proc.wait(timeout=1800):
-                    raise OSError('Could not write temporary MP4')
-            finally:
-                if proc.poll() is None:
-                    proc.kill()
-                    proc.wait()
+            source = ['ffmpeg', '-nostdin', '-v', 'error', '-protocol_whitelist', 'file',
+                      '-f', 'concat', '-safe', '1', '-i', 'list.txt']
+            args = [*source, '-f', 'ffmetadata', '-i', 'chapters.txt', '-map', '0:v:0', '-map', '0:a?',
+                    '-map_chapters', '1']
+            timeout = 1800
+            if track is None:
+                args += ['-map', '0:s?', '-c', 'copy']
+            else:
+                # Extract on the same joined timeline as the video. Only the
+                # generated local filename enters the filter, never a URL or title.
+                captions = folder / 'captions.srt'
+                limit = 16 * 1024**2
+                self.run_ffmpeg(key, folder, [*source, '-map', f'0:s:{track}', '-fs', str(limit),
+                                             '-f', 'srt', captions.name], 600)
+                if captions.stat().st_size >= limit:
+                    raise UnsupportedVideo('The subtitle file is too large. Choose fewer videos.')
+                if b'-->' not in captions.read_bytes():
+                    raise UnsupportedVideo(NO_TRACK)
+                with self.lock:
+                    if not self.matches(key):
+                        return
+                    self.duration_us = max(1, elapsed) * 1000
+                budget = shutil.disk_usage(folder).free - RESERVE
+                if budget < 1:
+                    raise UnsupportedVideo('Free some storage before preparing a temporary video.')
+                args += ['-vf', 'subtitles=captions.srt', '-c:v', 'libx264', '-preset', 'veryfast',
+                         '-crf', '21', '-threads:v', '2', '-pix_fmt', 'yuv420p', '-c:a', 'copy',
+                         '-progress', 'progress.txt', '-fs', str(budget)]
+                timeout = min(12 * 3600, max(1800, 5 * elapsed / 1000))
+            self.run_ffmpeg(key, folder, [*args, '-movflags', '+faststart', output.name], timeout)
+            if track is not None:
+                captions.unlink()
+                (folder / 'progress.txt').unlink(missing_ok=True)
             # The concat demuxer can stop early on a missing input even with exit code zero.
-            check = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+            # Chapter metadata can cover the whole programme even if an
+            # output size limit cut the video stream short.
+            check = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                    '-show_entries', 'stream=duration' if track is not None else 'format=duration',
                                     '-of', 'csv=p=0', str(output)], capture_output=True, check=True, timeout=20)
             actual = float(check.stdout) * 1000
             if not math.isfinite(actual) or abs(actual - elapsed) > 500:
+                if track is not None:
+                    raise UnsupportedVideo('The copy ended early. Check free space or choose fewer videos.')
                 raise UnsupportedVideo(INCOMPATIBLE)
             with self.lock:
                 if self.matches(key):
@@ -196,12 +262,15 @@ class Cast:
 def install_cast(app, store):
     cast = app.extensions['cast'] = Cast(store)
 
-    @app.post('/api/series/<ident>/continuous')
-    def prepare_cast(ident):
+    @app.post('/api/jobs/<ident>/cast', defaults={'single': True})
+    @app.post('/api/series/<ident>/continuous', defaults={'single': False})
+    def prepare_cast(ident, single):
         request.max_content_length = 32768
         body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            return jsonify(error='Choose a video and subtitle track.'), 400
         try:
-            return jsonify(cast.prepare(ident, body.get('ids') if isinstance(body, dict) else None)), 202
+            return jsonify(cast.prepare(ident, body.get('ids'), body.get('track'), single=single)), 202
         except ValueError as exc:
             return jsonify(error=str(exc)), 409
         except OSError:
