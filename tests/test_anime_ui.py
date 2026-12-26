@@ -175,6 +175,7 @@ def test_saved_subtitle_status_and_vlc_help_are_clear(anime_ui):
         assert driver.script('return document.querySelector(".subtitle-summary")?.textContent || ""') == summary
         assert detail in driver.script('return document.querySelector(".subtitle-detail").textContent')
         assert driver.script('return document.querySelectorAll(".subtitle-detail").length') == 1
+        assert driver.script(r'return !!document.querySelector("button[data-focus-key$=\":download-again\"]")') == (status != 'included')
         if summary:
             assert driver.script('return document.querySelector(".subtitle-summary").classList.contains("job-error")') == (status in ('partial','unavailable'))
         assert driver.script('return document.documentElement.scrollWidth<=innerWidth')

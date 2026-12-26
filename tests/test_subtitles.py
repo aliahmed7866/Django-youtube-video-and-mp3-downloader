@@ -116,6 +116,16 @@ def test_extensionless_track_detected_from_text(tmp_path):
     assert Path(tracks[0]['path']).suffix == '.vtt'
 
 
+def test_styled_body_beats_placeholder_extension_and_sprites_are_not_captions(tmp_path):
+    styled, sprite = 'https://example.org/styled.vtt', 'https://example.org/preview.vtt'
+    preview = VTT.replace(b'Hello from subtitles', b'strip.jpg#xywh=0,0,320,180')
+    ydl = Downloader({styled: ASS, sprite: preview})
+    report = {}
+    tracks = subtitles.download_subtitles(ydl, {}, tmp_path, [{'url': sprite}, {'url': styled}], report)
+    assert len(tracks) == 1 and Path(tracks[0]['path']).suffix == '.ass'
+    assert report['failed'] == 1
+
+
 def test_auto_only_captions_reported_and_not_requested(tmp_path):
     report = {}
     assert subtitles.download_subtitles(Downloader({}), {'automatic_captions': {'en': [{}]}}, tmp_path,

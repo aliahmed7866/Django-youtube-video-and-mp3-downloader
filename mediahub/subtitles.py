@@ -109,19 +109,25 @@ def _extension(candidate):
     return ext
 
 
-def _looks_like_subtitles(body, ext):
+def _subtitle_format(body, hint):
     # Parse format markers, never execute HTML or unwrap a site's encoded payload.
     try:
         text = body.decode('utf-8-sig')
     except UnicodeDecodeError:
-        return False
+        return ''
     if '\x00' in text or re.search(r'(?is)^\s*(?:<!doctype\s+html|<html\b)', text):
-        return False
-    if ext == 'vtt':
-        return bool(re.match(r'^WEBVTT(?:[ \t\r\n]|$)', text) and '-->' in text)
-    if ext == 'srt':
-        return bool(re.search(r'(?m)^\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{1,2}:\d{2}:\d{2}[,.]\d{3}', text))
-    return bool(re.search(r'(?im)^\[Events\]\s*$', text) and re.search(r'(?im)^Dialogue:', text))
+        return ''
+    if re.match(r'^WEBVTT(?:[ \t\r\n]|$)', text):
+        # Seek-preview sprite sheets also use timed WebVTT. They must not
+        # become the default subtitle or count as saved dialogue.
+        if '-->' not in text or re.search(r'(?im)^[ \t]*\S+#xywh=(?:pixel:)?\d+,\d+,\d+,\d+[ \t\r]*$', text):
+            return ''
+        return 'vtt'
+    if re.search(r'(?im)^\[Events\]\s*$', text) and re.search(r'(?im)^Dialogue:', text):
+        return 'ssa' if hint == 'ssa' else 'ass'
+    if re.search(r'(?m)^[ \t]*\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{1,2}:\d{2}:\d{2}[,.]\d{3}', text):
+        return 'srt'
+    return ''
 
 
 def download_subtitles(ydl, info, scratch, extra_candidates=None, subtitle_report=None):
@@ -186,8 +192,6 @@ def download_subtitles(ydl, info, scratch, extra_candidates=None, subtitle_repor
             add_issue(report, 'unsupported')
             emit('subtitles', 'A subtitle track uses an unsupported format or segmented transport; the video will still be saved.')
             continue
-        if ext not in TEXT_FORMATS:
-            ext = ''  # Extensionless subtitle endpoints are identified by content.
         path = None
         try:
             remaining = deadline - time.monotonic()
@@ -218,9 +222,10 @@ def download_subtitles(ydl, info, scratch, extra_candidates=None, subtitle_repor
                     if size > MAX_TRACK_BYTES or total > MAX_TOTAL_BYTES:
                         raise ValueError()
                 body = b''.join(chunks)
+            # Some renderers give the real ASS file the placeholder's VTT
+            # extension. Select only a supported format verified by its body.
+            ext = _subtitle_format(body, ext)
             if not ext:
-                ext = next((fmt for fmt in TEXT_FORMATS if _looks_like_subtitles(body, fmt)), '')
-            if not ext or not _looks_like_subtitles(body, ext):
                 raise ValueError()
             path = Path(scratch) / f'subtitle-{index}.{ext}'
             path.write_bytes(body)

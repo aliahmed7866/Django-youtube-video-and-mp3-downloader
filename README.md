@@ -99,19 +99,24 @@ This handoff plays finished downloads, including the Sub/Dub version you selecte
 source streams continue through the existing downloader; source page links and temporary browser
 cookies are not exported to VLC.
 
-New MP4 downloads automatically include supported subtitle tracks when Media Hub can
-discover and save them: direct, manually supplied VTT, SRT, ASS and SSA tracks, plus embedded
-text subtitles. Up to eight tracks are kept, prioritizing English and default tracks. Segmented
-subtitle streams and sources offering only automatic captions are reported as unsupported or
-unavailable. MP4 preserves dialogue and timing, but complex ASS layouts, fonts and effects are
-not preserved. In VLC, open the subtitle menu and choose a language. The tracks stay
-inside the MP4 when you use **Save file**; they do not require a separate subtitle download.
-Library reports **Subtitles included**, **No separate subtitles found**, or a partial/unavailable
-warning. Open **Details → Diagnostics** for subtitle download failures. A missing separate track
-does not rule out subtitles already drawn into the picture; those cannot be switched as tracks.
-Older downloads show no checked subtitle result. Use **Details → Download again** if you need
-Media Hub to look for subtitle tracks; your existing file stays available. The same action is
-available when subtitle tracks could not be fully saved. MP3 downloads do not include video subtitles.
+### Subtitles on saved videos
+
+Check the episode in **Library**. When you see **Subtitles included**, tap **Play** to see
+the first track. Use the player's **CC** menu or VLC's subtitle menu to change languages.
+The browser reads the track locally from the saved MP4. **Save file** keeps the tracks inside it.
+
+If the episode has no separate tracks, is missing English, or shows a partial, unavailable
+or unchecked result, use **Details → Download again**. This queues a fresh download at the
+same quality and leaves the original file available. **Details → Diagnostics** shows what
+the player advertised and how many tracks reached the MP4. Text already drawn into the
+picture cannot be switched off.
+
+Browser playback allows up to five seconds for delayed caption lists on subtitled players,
+within the normal discovery timeout. For Chia Anime's MegaPlay player, Media Hub matches
+styled caption placeholders to the current player's ASS files. It saves up to eight
+manual VTT, SRT, ASS, SSA or embedded text tracks, preferring English and default tracks.
+MP4 keeps dialogue and timing but loses complex ASS layouts, fonts and effects. Segmented,
+automatic-only and bitmap captions are unsupported. MP3 downloads have no subtitles.
 
 Android handoff follows [Chrome's intent URI documentation](https://developer.chrome.com/docs/android/intents)
 and VLC's [published Android intent filters](https://github.com/videolan/vlc-android/blob/master/application/vlc-android/AndroidManifest.xml).

@@ -448,7 +448,7 @@ def server_navigation(driver, player_path, server_path):
             switch_frame(driver, [])
 
 
-def discover(driver, url, scratch, select=None):
+def discover(driver, url, scratch, select=None, *, wait_for_subtitles=True):
     driver.stage = 'page'
     emit('page', f'Opening {url}; player discovery limit=35s.')
     main_window = driver.call('/window', method='GET')
@@ -458,6 +458,7 @@ def discover(driver, url, scratch, select=None):
     first_seen = None
     playable_since = None
     candidate_key = None
+    caption_deadline = None
     eligible_after = 0
     switched = set()
     server_attempts = 0
@@ -543,7 +544,7 @@ def discover(driver, url, scratch, select=None):
             if state['advertising']:
                 eligible_after = time.monotonic()
                 sources.clear()
-                first_seen = playable_since = candidate_key = None
+                first_seen = playable_since = candidate_key = caption_deadline = None
                 time.sleep(.25)
                 continue
             candidates = {u: rank for u, (rank, seen) in sources.items()
@@ -555,11 +556,28 @@ def discover(driver, url, scratch, select=None):
                     and not urlsplit(src).path.lower().endswith(('.ts', '.m4s'))):
                 candidates.setdefault(src, 1)
             candidates = {u: rank for u, rank in candidates.items() if u not in rejected}
-            if src.startswith(('blob:', 'data:video/', 'data:audio/')) and src not in tested_blobs:
+            is_blob = src.startswith(('blob:', 'data:video/', 'data:audio/')) and src not in tested_blobs
+            if candidates:
+                choice = min(candidates, key=candidates.get)
+                if choice != candidate_key:
+                    candidate_key, first_seen = choice, time.monotonic()
+            captions = frame_subtitle_candidates(state, eligible_after)
+            # A SUB control may be in the outer document while JW is still
+            # populating a child frame. Resample the current player only. This
+            # overlaps the usual two-second wait and never extends discovery.
+            if (wait_for_subtitles and (candidates or is_blob or state['duration'])
+                    and not any(re.match(r'^(?:en|eng)(?:[-_]|$)', c['language'], re.I) for c in captions)
+                    and any(s.get('subtitleHint') and path[:len(p)] == p for p, s in frames)):
+                if caption_deadline is None:
+                    caption_deadline = min(deadline - 1, time.monotonic() + 5)
+                    emit('subtitles', 'Checking the selected player for late captions (up to 5s).')
+                if time.monotonic() < caption_deadline:
+                    time.sleep(.25)
+                    continue
+            if is_blob:
                 tested_blobs.add(src)
                 size = load_blob(driver, state['video'])
                 if size:
-                    captions = frame_subtitle_candidates(state, eligible_after)
                     emit('download', f'Saving complete browser media ({size} bytes).')
                     write_blob(driver, size, scratch)
                     inspect_frames(driver)
@@ -570,16 +588,13 @@ def discover(driver, url, scratch, select=None):
                 unrecordable_blob = True
             if candidates:
                 candidate_pending = True
-                choice = min(candidates, key=candidates.get)
-                if choice != candidate_key:
-                    candidate_key, first_seen = choice, time.monotonic()
                 if time.monotonic() - first_seen >= 2:
                     referer = requests_by_url.get(choice, ('', ''))[1] or state['url']
                     if choice in frame_candidates:
                         emit('download', 'Manifest found in the player frame resource history.')
                     emit('download', f'Player source selected: {choice}')
                     result = {'title': title, 'source': choice, 'referer': referer, 'manifest': candidates[choice] == 0,
-                              'subtitle_candidates': frame_subtitle_candidates(state, eligible_after)}
+                              'subtitle_candidates': captions}
                     if select is None:
                         return result
                     from .browser_transfer import InvalidManifestError
@@ -601,7 +616,6 @@ def discover(driver, url, scratch, select=None):
                 first_seen = candidate_key = None
                 playable_since = playable_since or time.monotonic()
                 if time.monotonic() - playable_since >= 2:
-                    captions = frame_subtitle_candidates(state, eligible_after)
                     record_playback(driver, state['video'], state['duration'], scratch, main_window, path)
                     inspect_frames(driver)
                     switch_frame(driver, path)
@@ -629,7 +643,7 @@ def discover(driver, url, scratch, select=None):
                 switched.add((state['url'], server.get('key', server['label'])))
                 last_play_error = None
                 sources.clear()
-                first_seen = playable_since = candidate_key = None
+                first_seen = playable_since = candidate_key = caption_deadline = None
                 server_wait = time.monotonic()
                 started_player = False
         time.sleep(.25)
@@ -702,7 +716,8 @@ def probe(url, scratch, kind=None, quality=None):
             return result
 
         try:
-            result = discover(driver, url, scratch, select=selected if kind else None)
+            result = discover(driver, url, scratch, select=selected if kind else None,
+                              wait_for_subtitles=kind == 'video')
             if result['source'] != 'files':
                 save_browser_session(driver, result, scratch)
             return result
