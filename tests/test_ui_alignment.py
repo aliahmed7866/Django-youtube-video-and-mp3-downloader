@@ -2,6 +2,7 @@
 from test_anime import anime_ui
 from test_anime_ui import wait
 from test_vlc import batch, saved
+from test_subtitles import video
 
 
 def viewport(driver, width):
@@ -30,21 +31,29 @@ def test_download_range_and_search_controls_fit_their_rows(anime_ui):
     viewport(driver, 360)
     driver.call('/url', {'url': url + '#download'})
     wait(driver, 'typeof showView === "function" && $("#anime-providers input")')
-    driver.script(r'''
-        $('#series-import').open = true;
-        $('#series-text').value = 'https://example.org/a\nhttps://example.org/b';
-        $('#preview-series').click();
-    ''')
-    wait(driver, '!$("#series-preview").hidden')
     for width in (320, 360, 701, 1180):
         viewport(driver, width)
         check_row(driver, '.app-tabs button, .editor-nav', 4)
         check_row(driver, '#url, #paste', 2)
         check_row(driver, '.options .choice', 2)
-        check_row(driver, '#episode-from, #episode-to', 2)
         if width >= 701:
             check_row(driver, '#quality, #submit', 2)
-            check_row(driver, '#series-page, #discover-series', 2)
+        assert driver.script('return document.documentElement.scrollWidth <= innerWidth')
+    driver.script("$('#series-import').open = true")
+    wait(driver, "!$('.single-composer').offsetHeight")
+    for width in (701, 1180):
+        viewport(driver, width)
+        check_row(driver, '#series-page, #discover-series', 2)
+    driver.script(r'''
+        $('#series-text').value = 'https://example.org/a\nhttps://example.org/b';
+        $('#preview-series').click();
+    ''')
+    wait(driver, '!$("#series-preview").hidden')
+    driver.script("$('#range-toggle').click()")
+    for width in (320, 360, 701, 1180):
+        viewport(driver, width)
+        check_row(driver, '#episode-from, #episode-to', 2)
+        check_row(driver, '.selection-tools button', 3)
         assert driver.script('return document.documentElement.scrollWidth <= innerWidth')
 
     # The Cancel control is visible only during search. It used to extend
@@ -61,7 +70,7 @@ def test_download_range_and_search_controls_fit_their_rows(anime_ui):
         ''')
 
 
-def test_library_actions_and_editor_at_phone_width(anime_ui):
+def test_library_actions_and_editor_at_phone_width(anime_ui, video):
     driver, url, store = anime_ui
     ident, jobs = batch(store)
     for job in jobs[:2]:
@@ -78,9 +87,23 @@ def test_library_actions_and_editor_at_phone_width(anime_ui):
     assert driver.script('return document.documentElement.scrollWidth <= innerWidth')
 
     viewport(driver, 320)
-    driver.call('/url', {'url': url + '/editor'})
+    # Use a real clip to expose the contextual timeline and export controls.
+    _, path = saved(store, title='Library clip')
+    path.write_bytes(video.read_bytes())
+    driver.call('/url', {'url': url + '/editor?job=' + path.parent.name})
     wait(driver, 'document.querySelector(".track-lane")')
     check_row(driver, '.file-button', 2)
+    wait(driver, "!document.getElementById('import-download').disabled")
+    assert driver.script("return document.getElementById('sequencer').hidden")
+    driver.script("document.getElementById('import-download').click()")
+    wait(driver, "document.querySelector('.timeline-clip.video') && !location.search")
+    assert path.read_bytes() == video.read_bytes()
+    assert driver.script("return document.getElementById('shape-field').hidden")
+    driver.script('''
+        const profile = document.getElementById('profile');
+        profile.value = 'instagram';
+        profile.dispatchEvent(new Event('change'));
+    ''')
     check_row(driver, '#undo, #redo, #split', 3)
     # A wider system font may wrap the longest action onto a second line.
     driver.script("document.getElementById('split').style.fontSize = '17px'")

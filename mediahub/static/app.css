@@ -1,14 +1,14 @@
 /* Page and shared controls. The editor and VLC handoff use these too. */
 :root {
-  --gutter: 36px;
-  --inset: 26px;
+  --gutter: 30px;
+  --inset: 22px;
   --gap: 12px;
   --field-height: 46px;
   --tab-height: 48px;
-  --nav-pad: 10px;
+  --nav-pad: 4px;
 }
 @media (max-width: 760px) {
-  :root { --gutter: 16px; --inset: 16px; --gap: 8px; --tab-height: 56px; --nav-pad: 7px }
+  :root { --gutter: 16px; --inset: 16px; --gap: 8px; --tab-height: 56px; --nav-pad: 2px }
 }
 @media (max-width: 379px) {
   :root { --gutter: 12px }
@@ -16,6 +16,9 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body { margin: 0 }
+.sr-only { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap }
+body:has(dialog[open]) { overflow: hidden }
+#view-add, #view-discover { max-width: 860px; margin-inline: auto }
 .shell {
   margin: auto; max-width: 1060px;
   padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right))
@@ -35,17 +38,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offs
 .hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6 }
 [role=status]:empty, [role=alert]:empty { display: none }
 [role=status], [role=alert] { font-size: 13px; line-height: 1.55; color: var(--accent); margin: 12px 0 0 }
-footer {
-  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 10px; color: var(--muted);
-  border-top: 1px solid var(--line); padding: 24px 0 35px;
-}
-footer span:first-child { letter-spacing: 2px }
-
 input, textarea, button, select { font: inherit }
 label, legend { color: #d4deef; font-size: 13px; line-height: 1.45; font-weight: 550; padding: 0 }
 input:not([type=checkbox], [type=radio], [type=file], [type=range]), select, textarea {
   display: block; width: 100%; min-width: 0; min-height: var(--field-height); padding: 10px 12px;
-  font-size: 14px; font-weight: 400; line-height: 1.45; color: var(--ink); background: var(--field);
+  font-size: 15px; font-weight: 400; line-height: 1.45; color: var(--ink); background: var(--field);
   border: 1px solid var(--field-line); border-radius: 11px;
 }
 select { padding-inline-end: 6px; text-overflow: ellipsis }
@@ -96,8 +93,9 @@ details[open] > summary::after { transform: translateY(-25%) rotate(225deg) }
 .help p { color: var(--muted); max-width: 760px }
 .help summary + p, #anime-source-settings > summary + p { margin-top: 4px }
 .help p:last-child { margin-bottom: 0 }
-.app-tools { margin: 24px 0; padding-top: 12px; border-top: 1px solid var(--line) }
-.app-tools > summary { margin-bottom: 8px }
+.app-tools { max-width: 580px }
+.app-tools > .help { border: 0; padding-inline: 0; margin: 0; border-radius: 0; border-top: 1px solid var(--line) }
+#install-app { margin-bottom: 12px }
 #download-speed label { display: block; margin: 8px 0 }
 #parallel-downloads { max-width: 26rem }
 #series-status, #series-action-status, #source-status, #replace-source-status { color: var(--accent); white-space: pre-wrap }
@@ -110,24 +108,31 @@ details[open] > summary::after { transform: translateY(-25%) rotate(225deg) }
 .app-navigation {
   display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px;
   position: sticky; z-index: 20; top: 0; padding: calc(var(--nav-pad) + env(safe-area-inset-top)) 0 var(--nav-pad);
-  background: #0b111df5; backdrop-filter: blur(14px);
+  background: var(--base); border-bottom: 1px solid var(--line); margin-bottom: 16px;
 }
 .app-tabs { grid-column: span 3; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: inherit }
 .app-tabs button, .editor-nav {
-  display: flex; align-items: center; justify-content: center; gap: 9px; border: 1px solid transparent;
+  display: flex; align-items: center; justify-content: center; gap: 9px; position: relative; border: 0;
   min-height: var(--tab-height); padding: 8px; background: transparent; border-radius: 12px;
   color: #b1bed0; font-weight: 600; font-size: 14px; line-height: 1.35;
 }
-.app-tabs button[aria-selected=true] { color: var(--accent); background: #143237; border-color: #26504d }
-.app-tabs button span { color: var(--accent); background: #224542; padding: 2px 6px; border-radius: 12px; font-size: 10px }
+.app-tabs button[aria-selected=true] { color: var(--accent) }
+.app-tabs button[aria-selected=true]::after {
+  content: ""; position: absolute; height: 3px; bottom: calc(-1 * var(--nav-pad) - 1px);
+  left: 12%; right: 12%; background: currentColor; border-radius: 2px;
+}
+.app-tabs button span { color: var(--accent); background: #224542; padding: 2px 6px; border-radius: 12px; font-size: 11px }
 .editor-nav:hover, .app-tabs button[aria-selected=false]:hover { background: var(--surface) }
-.app-view { display: flow-root; padding-top: 6px }
+.app-view { display: flow-root; padding: 6px 0 30px }
+#view-library { padding-top: 0 }
+#app-connection:not(:empty) { margin: 0 0 12px }
 .app-view:focus { outline: none }
 .connection-notice { color: #e9bca9; padding: 12px 14px; border: 1px solid #65483b; border-radius: 9px }
 @media (max-width: 760px) {
   .app-navigation { gap: 4px }
   .app-tabs button, .editor-nav { flex-direction: column; font-size: 12px; gap: 4px; padding: 6px 2px }
-  .app-tabs button span { display: none }
+  .app-tabs button span { position: absolute; top: 1px; left: 60%; font-size: 10px; padding: 2px 5px }
+  .app-navigation { margin-bottom: 10px }
 }
 
 /* Download and shared form rows. */
@@ -146,98 +151,135 @@ details[open] > summary::after { transform: translateY(-25%) rotate(225deg) }
   min-width: 0; padding: 0; margin: 0; border: 0;
 }
 legend { margin-bottom: 8px }
-.quality, .series-output-options > div, .search-filters label, .series-range label { display: grid; min-width: 0; gap: 8px }
+.options .choice { position: relative; justify-content: center; font-size: 14px; gap: 6px; padding-inline: 6px }
+.options .choice > input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer }
+.options .choice:focus-within { outline: 2px solid var(--accent); outline-offset: 2px }
+.options .choice .icon, #paste .icon, #library-toggle .icon { width: 17px; height: 17px }
+.options .choice small { font-size: 11px }
+.options .choice:has(:checked) { border-color: var(--accent) }
+.quality, .series-output-options > div, .search-filters label, .series-range label { display: grid; min-width: 0; gap: 7px }
 .download-options, #anime-source-settings, .series-management {
-  border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px; margin-bottom: -10px;
+  border-top: 1px solid var(--line); margin-top: 16px; padding-top: 3px; margin-bottom: -10px;
 }
 .download-options[open], #anime-source-settings[open], .series-management[open] { margin-bottom: 0 }
+#mode-indicator { font-size: 12px; color: var(--accent); margin-left: 6px }
 .download-options .choice { margin-top: 4px }
-#series-import > summary { display: flex; align-items: center; gap: 9px; color: var(--ink); font-size: 15px }
+#view-add:has(#series-import[open]) .single-composer { display:none }
+#series-import { position: relative }
+#series-import > summary { display: flex; font-size: 14px; padding-inline: var(--inset) 38px; min-height: 56px }
+#series-import > summary span { display: flex; align-items: center; gap: 10px }
 #series-import > summary .icon { color: var(--accent) }
-.episode-step-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px }
-.episode-step-heading .hint { flex: 1 1 260px; margin: 0 }
-#series-link-options, .source-progress { border: 1px solid var(--line); padding-inline: 14px; border-radius: 11px }
-#series-link-options { margin: 0 }
-.batch-extra-options { margin: 8px 0 12px }
+#series-import:not([open]) > summary { background: var(--surface); border: 1px solid var(--line); border-radius: 14px }
+#series-import:not([open]) > summary::after { transform: translateY(-50%) rotate(-45deg); right: 20px }
+#series-import[open] > summary .batch-link, #series-import:not([open]) > summary .single-link,
+#series-import[open] > summary::after { display: none }
+#series-import[open] > summary { min-height: 44px; padding: 6px 0; width: fit-content; font-size: 13px }
+#back-to-search { position: absolute; top: 0; right: 0; background: var(--raised); padding-inline: 10px }
+#batch-title { margin: 12px 0 16px; outline: none }
+#series-link-options { margin-bottom: 0 }
+#series-link-options > label { margin-top: 8px }
+.batch-extra-options { margin: 6px 0 10px }
 .batch-extra-options label, .series-composer label[for] { display: block }
-#series-text, #series-name, #series-language { margin-top: 8px }
-#preview-series { margin-top: 12px }
-#series-preview { margin-top: 16px }
-.series-range { grid-template-columns: auto auto repeat(2,minmax(0,1fr)) auto }
+#series-text, #series-name, #series-language { margin-top: 7px }
+#preview-series { margin-top: 12px; width: 100% }
+#series-preview { margin-top: 14px }
+#series-status:not(:empty) { margin-top: 10px; font-size: 13px }
+.output-settings { margin: 4px 0 8px }
+.output-settings .choice { margin-top: 10px }
+.output-settings summary { color: var(--accent); padding-block: 12px }
+.series-output-options { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); margin-top: 4px }
+.selection-tools, .queue-selection { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.selection-tools button { padding-inline: 12px; flex: 1; font-size: 13px }
+#range-toggle[aria-expanded=true] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.series-range { grid-template-columns: repeat(2,minmax(0,1fr)) auto; margin: 10px 0 }
 .series-range button { min-height: var(--field-height) }
-#episode-count { margin: 14px 0 8px }
-#episode-list { max-height: 46dvh; overflow: auto; border: 1px solid var(--line); border-radius: 11px; margin-bottom: 14px }
-.episode-row { padding: 12px; overflow-wrap: anywhere }
-.episode-row + .episode-row { border-top: 1px solid var(--line) }
-.episode-row > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); max-width: 100% }
-.episode-row details { border-top: 1px solid var(--line); margin-bottom: -6px }
-.episode-row details[open] { margin-bottom: 0 }
-.episode-row textarea { margin-top: 8px }
-.series-output-options { grid-template-columns: minmax(0,1fr) minmax(0,1.3fr) }
-#queue-series { margin-top: 14px; width: 100% }
+#episode-count { margin: 0; font-weight: 550; font-variant-numeric: tabular-nums }
+#episode-list { position: relative; max-height: clamp(160px,37dvh,380px); overflow-y: auto; margin-top: 10px }
+.episode-row { position: relative; min-height: 48px; overflow-wrap: anywhere; border-top: 1px solid var(--line) }
+.episode-row .choice { border: 0; background: none; padding: 10px 4px; margin-right: 48px; color: var(--muted); gap: 10px }
+.episode-row .choice:has(:checked) { background: none; color: var(--ink) }
+.episode-row .choice small { font-size: 12px; font-variant-numeric: tabular-nums }
+.episode-row .episode-more { position: absolute; right: 0; top: 0; padding: 13px 18px 6px 0; width: 46px; text-align: right }
+.episode-sources { padding: 0 6px 14px; margin: 0 0 8px }
+.episode-sources a { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; color: var(--accent); font-size: 13px }
+.episode-sources .icon { width: 15px }
+.episode-sources .hint { margin: 0 0 6px }
+.queue-selection {
+  position: sticky; bottom: 0; background: var(--base); padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+#queue-series { min-width: 39% }
 @media (max-width: 760px) {
-  .options, .series-range { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 14px }
-  .options fieldset, #range-episodes { grid-column: 1 / -1 }
-  #series-import > summary { font-size: 13px }
-  .choice { padding-inline: 10px; gap: 7px }
+  .options { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 14px }
+  .options fieldset { grid-column: 1 / -1 }
   .series-output-options select { font-size: 13px; padding-inline-start: 8px }
+  .series-range button { font-size: 12px; padding-inline: 8px }
 }
 @media (max-width: 520px) {
   .series-composer .url-row { flex-direction: column }
   .series-composer .url-row input { flex: auto }
-  #preview-series { width: 100% }
+  #paste { padding-inline: 12px }
+  #url, #search, #anime-query { font-size: 16px }
+  #url::placeholder, #anime-query::placeholder, #search::placeholder { font-size: 14px }
 }
-@media (max-width: 419px) {
+@media (max-width: 449px) {
   .options { grid-template-columns: minmax(0,1fr) }
-  .series-range button { font-size: 12px; padding-inline: 8px }
+  .quality { grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 22px }
+  #submit { min-height: 48px }
 }
-@media (max-width: 359px) {
+@media (max-width: 379px) {
   .series-output-options { grid-template-columns: minmax(0,1fr) }
-  .options .choice { padding-inline: 8px; gap: 5px }
+  #paste .icon { display: none }
+  .selection-tools button { padding-inline: 6px }
+  .options .choice { font-size: 13px }
 }
 
 /* Library, queue and collection actions. */
-.library-overview {
-  display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--gap);
+.library-heading, #filter-info {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--gap);
 }
-.library-overview button {
-  flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left;
-  padding: 18px; gap: 7px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px;
+.library-heading { padding: 6px 0 12px }
+.library-heading .hint { margin: 0 }
+#filter-info { color: var(--muted); font-size: 13px }
+#filter-info button { background: none; color: var(--accent); padding-inline: 6px }
+#library-message:not(:empty) { margin: 0 0 12px }
+.library-search { margin-top: 0 }
+.search-field {
+  display: flex; align-items: center; min-width: 0; flex: 1; background: var(--field);
+  border: 1px solid var(--field-line); border-radius: 11px; padding-left: 12px; color: var(--muted);
 }
-.library-overview strong { color: var(--accent); font-weight: 650; line-height: 1; font-size: 28px; font-variant-numeric: tabular-nums }
-.library-overview button:nth-child(2) strong { color: #afa7ff }
-.library-overview button:nth-child(3) strong { color: #ffbc8b }
-.library-overview span { color: #c9d6eb; font-size: 12px }
-.library-search { margin-top: 16px }
+.search-field #search { border: none; background: none; outline: none; padding-left: 9px; min-height: 44px }
+.search-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
 #library-toggle[aria-expanded=true] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
 .toolbar {
-  display: grid; grid-template-columns: minmax(0,2.5fr) repeat(2,minmax(0,1fr)); gap: var(--gap); margin: 12px 0;
-  border-radius: 14px; border: 1px solid var(--line); padding: 10px; background: var(--surface);
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: var(--gap);
+  margin: 8px 0 12px;
 }
-.filters { display: flex; gap: 4px; flex-wrap: wrap }
-.filters button { flex: 1 0 auto; background: transparent; color: var(--muted); padding-inline: 12px }
-.filters button[aria-pressed=true] { background: var(--raised); color: #e4edf9 }
+#unwatched-option { grid-column: 1 / -1 }
+.filters { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 10px }
+.filters button { background: transparent; color: var(--muted); padding-inline: 15px; gap: 6px; font-size: 14px }
+.filters button[aria-pressed=true] { background: #163536; color: var(--accent) }
+.filters span { font-size: 12px; font-variant-numeric: tabular-nums }
+#library-failed { color: #ffc094 }
 .queue-bar, .collection-heading, .collection-meta {
   display: flex; align-items: center; justify-content: space-between; gap: var(--gap);
 }
-.queue-bar { padding: 12px 0; border-bottom: 1px solid var(--line) }
+.queue-bar { padding: 6px 0 10px; border-bottom: 1px solid var(--line) }
 #queue-summary { margin: 0; color: var(--muted); font-size: 12px }
 #pause-queue { flex: none }
 #load-more { display: flex; margin: 20px auto }
-.collection { padding: 24px 0 12px }
+.collection { padding: 16px 0 12px }
 .collection-heading { flex-wrap: wrap; row-gap: 4px }
 .collection-heading .hint { margin: 0 }
-.collection h2 { font-size: 20px; letter-spacing: -.5px }
+.collection h2 { font-size: 18px; letter-spacing: -.4px }
 #collection-title { display: flex; align-items: center; gap: 10px }
 #list-label { font-weight: 650 }
 #count { font-size: 12px; font-weight: 600; background: var(--raised); border-radius: 20px; padding: 4px 8px }
 #series-groups { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 14px; align-items: start }
 .series-card { min-width: 0; padding: 18px; border-radius: 15px }
-.collection-meta { color: var(--muted); font-size: 12px; flex-wrap: wrap }
-.collection-meta > span:first-child {
-  display: flex; align-items: center; gap: 10px;
-  text-transform: uppercase; font-size: 10px; font-weight: 650; letter-spacing: 1.6px; color: var(--accent);
-}
+.collection-meta { margin-top: 5px; color: var(--muted); font-size: 12px; flex-wrap: wrap; justify-content: flex-start; gap: 6px }
+.collection-meta > span:first-child { display: flex; align-items: center; gap: 5px }
+.collection-meta > span + span::before { content: "·"; padding-right: 6px }
 .auto-badge, .anime-language { padding: 5px 9px; border-radius: 7px; background: #19363b; color: var(--accent); font-size: 12px }
 .auto-badge { letter-spacing: .3px; text-transform: none; font-size: 11px }
 progress { display: block; width: 100%; accent-color: var(--accent) }
@@ -246,16 +288,18 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
 .series-card progress::-webkit-progress-value { background: var(--accent); border-radius: 8px }
 .series-card p, .job p { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 9px 0 0 }
 .series-card > .actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); margin-top: 14px }
-.series-management { margin-top: 14px }
+.series-management { margin-top: 10px }
 .series-management > .actions { margin-top: 6px }
 .inside-collection #series-groups { grid-template-columns: minmax(0,1fr) }
-.inside-collection #series-section { padding: 0 }
-.inside-collection .series-card > .actions { max-width: 480px }
-.series-card .next-item, .job .status { color: var(--accent) }
-#series-filter { margin-top: 6px }
+.inside-collection #series-section { padding: 0 0 14px }
+.inside-collection .series-card > .actions { max-width: 530px }
+.inside-collection #series-groups { margin-top: 0 }
+.series-card .next-item { min-height: 44px; text-align: left; padding: 7px 0; background: transparent; color: var(--accent); overflow-wrap: anywhere }
+.next-item + .series-management { margin-top: 0 }
+#all-downloads { background: transparent; color: var(--muted); padding: 4px 0; margin-bottom: 4px }
 #all-downloads .icon { width: 16px }
-#library-message:not(:empty) + #series-filter { margin-top: 12px }
-#connection { color: #f3c193 }
+.job .status { color: #c3d1e5 }
+.job[data-status="downloading"] .status, .subtitle-summary:not(.job-error) { color: var(--accent) }
 #empty { margin-top: 16px; text-align: center; padding: 28px 15px; border: 1px dashed var(--field-line); border-radius: 13px }
 #empty p { font-size: 13px; color: var(--muted) }
 .empty-icon, .job-icon { display: grid; place-items: center; background: var(--raised); color: var(--accent); border-radius: 10px }
@@ -277,7 +321,15 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
 .job p { margin: 4px 0 0; white-space: pre-wrap }
 .job .job-error { color: #e9bca9; line-height: 1.65 }
 .job progress { margin-top: 10px }
-.job > .actions { grid-column: 2; row-gap: 4px }
+#jobs .job > .actions { grid-column: 2; row-gap: 4px; align-items: flex-start }
+#jobs .job:not(:has(.job-more[open])) .job-more { flex: 0 1 auto }
+#jobs .job-more:not([open]) summary { padding-left: 9px }
+#jobs .job:first-child { padding-top: 12px }
+#jobs .job { scroll-margin-top: 12px }
+#jobs .subtitle-summary { line-height: 1.45 }
+#jobs .job-error { color: #ffb69e }
+#jobs .job-more { border-top: 1px solid transparent }
+#jobs .job-more[open] { margin-top: 6px; border-color: var(--line) }
 .job-more { flex-basis: 100%; min-width: 0 }
 .job-more > .actions { margin-block: 8px }
 .job-more .failure-detail { padding: 12px; border-left: 2px solid #806453; line-height: 1.7 }
@@ -285,22 +337,18 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
 #continuous-status {
   border: 1px solid #33897b; background: #163438; border-radius: 14px; padding: 16px; color: var(--ink);
 }
-@media (max-width: 860px) {
-  .toolbar { grid-template-columns: minmax(0,1fr) minmax(0,1.15fr) }
-  .filters { grid-column: 1 / -1 }
-}
+#continuous-status { margin-bottom: 12px }
+#continuous-status progress { height: 6px }
 @media (max-width: 760px) {
-  .library-overview button { padding: 13px 10px }
-  .library-overview span { font-size: 11px }
-  .library-overview strong { font-size: 25px }
-  .filters button { padding-inline: 6px; font-size: 12px }
+  .filters button { flex: 1 0 auto; padding-inline: 6px; font-size: 13px }
+  #library-toggle { padding-inline: 12px; gap: 5px }
   .toolbar select { font-size: 13px; padding-inline: 8px 4px }
   #series-groups { grid-template-columns: minmax(0,1fr) }
   .series-card { padding: 15px }
   .series-card > .actions > * { padding-inline: 8px }
   .job { grid-template-columns: 36px minmax(0,1fr); column-gap: 10px }
   .job-icon { height: 36px }
-  .job > .actions { grid-column: 1 / -1 }
+  #jobs .job > .actions { grid-column: 1 / -1 }
   .job-more summary { max-width: none }
 }
 @media (max-width: 520px) {
@@ -308,19 +356,24 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
     display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
   }
   .actions :is(button, a), .diagnostics-actions > * { padding-inline: 9px }
-  .job > .actions > :is(button, a) { flex: 1 1 auto }
+  #jobs .job > .actions > :is(button, a) { flex: 1 1 auto; padding-inline: 7px }
   .job-more > .actions > :last-child:nth-child(odd), .series-management > .actions > :last-child:nth-child(odd) { grid-column: 1 / -1 }
 }
 @media (max-width: 379px) {
-  .library-overview button { padding: 12px 8px }
-  .library-overview span { font-size: 10px }
-  #library-options { padding: 8px }
   .filters { gap: 2px }
-  .filters button { padding-inline: 5px }
+  .filters button { padding-inline: 4px; gap: 4px; font-size: 12px }
+  .filters span { font-size: 11px }
+  .search-field { padding-left: 0 }
+  .search-field > .icon, #library-toggle .icon { display:none }
+  #library-toggle { padding-inline: 10px }
+  #jobs .job > .actions { column-gap: 5px }
+  #jobs .job > .actions > :is(a,button) { flex-basis: 38% }
+  #jobs .job-more { flex: 1 1 100% !important }
 }
 
 /* Search, search results and source settings. */
 #anime-query { width: 0 }
+#anime-form .url-row { margin-top: 0 }
 .search-filters { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr) }
 .anime-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px }
 #anime-form .anime-options:not(:has(> :not([hidden]))) { display: none }
@@ -347,9 +400,15 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
   padding: 14px 0; border-top: 1px solid var(--line); font-size: 12px; overflow-wrap: anywhere;
 }
 .anime-version:last-child { padding-bottom: 0 }
+.anime-version strong { overflow-wrap: anywhere }
+.anime-card .cover-art { width: 40px; height: 44px }
+.anime-card > select { width: 100%; padding-inline: 10px 4px; font-size: 14px }
+.anime-card > select + .anime-version { border: none; padding: 10px 0 0 }
+.anime-card .anime-version { row-gap: 6px }
+.anime-actions button { flex: 1 0 auto }
 .shared-track { flex-basis: 100%; color: var(--muted); line-height: 1.5 }
 .anime-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100% }
-.anime-actions select { width: auto; min-width: 78px; min-height: 44px }
+.anime-actions select { width: auto; max-width: 100%; min-width: 78px; min-height: 44px }
 .anime-actions a { margin-left: auto; color: #c9d6eb }
 .anime-empty { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap }
 .anime-empty p { margin: 0; flex-basis: 100%; font-size: 14px }
@@ -392,7 +451,8 @@ progress { display: block; width: 100%; accent-color: var(--accent) }
 }
 
 /* Dialogs and the standalone VLC handoff. */
-dialog { width: min(740px,calc(100% - 28px)); max-height: 90dvh }
+dialog { width: min(740px,calc(100% - 28px)); max-height: 90dvh; overscroll-behavior: contain }
+dialog:focus { outline: none }
 dialog::backdrop { background: #000b }
 dialog p, #continuous-status p { color: #cad4e6; font-size: 13px; line-height: 1.6 }
 .player-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px }
@@ -408,12 +468,20 @@ dialog p, #continuous-status p { color: #cad4e6; font-size: 13px; line-height: 1
 #diagnostics-status { margin-bottom: 14px }
 .vlc-page { padding: 36px 0; max-width: 760px; margin: auto }
 .vlc-page h1 { overflow-wrap: anywhere }
-.vlc-page p { line-height: 1.7 }
+.vlc-page p { line-height: 1.6; color: var(--muted) }
 .vlc-actions { margin: 20px 0 }
-#vlc-url { margin: 8px 0 12px }
-#vlc-subtitles { margin-top: 24px }
+#vlc-url { min-width: 0 }
+.vlc-link, #vlc-subtitles {
+  background: var(--surface); border: 1px solid var(--line); padding: var(--inset); border-radius: 16px;
+}
+.vlc-link p { margin-bottom: 0 }
+#vlc-subtitles { margin-top: 14px; scroll-margin-top: 16px }
+#vlc-subtitles h3 { padding-top: 12px; border-top: 1px solid var(--line) }
+.vlc-page summary { color: var(--accent) }
+#subtitle-cast select { margin: 5px 0 10px }
+#subtitle-cast button { width: 100% }
 @media (max-width: 520px) {
   .vlc-page { padding: 24px 0; font-size: 14px }
   .vlc-actions > a { flex: 1 1 0; padding-inline: 10px }
-  #vlc-copy { width: 100% }
+  #vlc-copy { padding-inline: 10px }
 }

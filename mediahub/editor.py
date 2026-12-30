@@ -3,6 +3,8 @@ from array import array
 from contextlib import contextmanager
 import json
 import math
+import os
+import re
 import secrets
 import shutil
 import sqlite3
@@ -13,6 +15,8 @@ import uuid
 
 from flask import Blueprint, abort, jsonify, render_template, request, send_file, session
 from werkzeug.exceptions import RequestEntityTooLarge
+
+from .vlc import ready_path
 
 
 UPLOAD_LIMIT = 2 * 1024**3
@@ -636,7 +640,10 @@ def install_editor(app, root):
     @bp.get('/editor')
     def page():
         session.setdefault('csrf', secrets.token_hex(24))
-        return render_template('editor.html', csrf=session['csrf'])
+        source_id = request.args.get('job', '')
+        source = app.extensions['store'].get(source_id) if re.fullmatch('[a-f0-9]{32}', source_id) else None
+        return render_template('editor.html', csrf=session['csrf'], requested=bool(source_id),
+                               source=source if ready_path(app.extensions['store'], source) else None)
 
     @bp.get('/api/editor')
     def state():
@@ -657,6 +664,34 @@ def install_editor(app, root):
             raise ValueError('Choose video or audio.')
         name = request.args.get('name', 'Imported clip')[:180]
         request.max_content_length = UPLOAD_LIMIT
+        return import_stream(request.stream, kind, name)
+
+    @bp.post('/api/editor/import/<job_id>')
+    def import_download(job_id):
+        # Only a user's explicit POST may copy a completed local download.
+        store = app.extensions['store']
+        job = store.get(job_id)
+        path = ready_path(store, job)
+        if not path:
+            raise ValueError('This download is unavailable. Check the file in Library.')
+        label = job['title'] or job['episode_label'] or 'Download'
+        suffix = '.mp3' if job['kind'] == 'audio' else '.mp4'
+        label = re.sub(r'[/\\\x00-\x1f]+', ' ', label).strip()
+        if label.lower().endswith(suffix):
+            label = label[:-len(suffix)]
+        name = (' '.join(label.split()).strip('. ') or 'Download')[:176] + suffix
+        try:
+            with path.open('rb') as stream:
+                size = os.fstat(stream.fileno()).st_size
+                if size > UPLOAD_LIMIT:
+                    raise RequestEntityTooLarge()
+                if size + RESERVE > shutil.disk_usage(root).free:
+                    raise ValueError('Not enough space for an editor copy. Free some storage first.')
+                return import_stream(stream, job['kind'], name)
+        except OSError:
+            raise ValueError('Could not copy the download. Check Library and free storage.') from None
+
+    def import_stream(stream, kind, name):
         if not editor.upload_lock.acquire(blocking=False):
             return jsonify(error='Another file is importing. Wait for it to finish.'), 409
         ident = uuid.uuid4().hex
@@ -665,7 +700,7 @@ def install_editor(app, root):
         try:
             size = 0
             with part.open('xb') as f:
-                while chunk := request.stream.read(1024 * 1024):
+                while chunk := stream.read(1024 * 1024):
                     size += len(chunk)
                     if size > UPLOAD_LIMIT:
                         raise RequestEntityTooLarge()

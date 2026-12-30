@@ -11,27 +11,47 @@
   <script defer src="/static/editor.js"></script>
 </head>
 <body><div class="shell">
-<header>{{ brand() }}<a class="back" href="/#library">{{ icon('back') }}Library</a></header>
+<header>{{ brand() }}<a class="back" href="/#library{% if source and source.batch_id %}/{{ source.batch_id }}{% endif %}">{{ icon('back') }}Library</a></header>
 <main>
-  <div class="intro editor-intro panorama summit"><h1>Video editor</h1><p class="subtitle">Trim clips, mix audio and export on your device.</p></div>
+  <div class="editor-intro"><h1>Video editor</h1><p id="storage" class="hint"></p></div>
   <p id="notice" role="status" aria-live="polite"></p>
+  {% if source %}
+  <section class="composer library-import" id="library-import" aria-labelledby="library-clip">
+    <h2 id="library-clip">{{ source.title or source.episode_label or 'Library download' }}</h2>
+    <p class="hint">Add a copy to your timeline. The original stays in Library.</p>
+    <div class="actions">
+      <button type="button" class="primary" id="import-download" data-job="{{ source.id }}" disabled>Add to timeline</button>
+      <button type="button" id="dismiss-download">Dismiss</button>
+    </div>
+  </section>
+  {% elif requested %}<p role="alert">This download is unavailable. Check the file in Library.</p>{% endif %}
   <section class="composer" aria-labelledby="import-title">
-    <div class="section-label"><span class="step">01</span><h2 id="import-title">Add media</h2></div>
+    <div class="section-label"><h2 id="import-title">Add media</h2></div>
     <div class="import-row">
       <label class="file-button">{{ icon('video') }}Add videos<input id="videos" type="file" accept="video/*,.mkv,.mov" multiple></label>
       <label class="file-button secondary">{{ icon('audio') }}Add audio<input id="audio" type="file" accept="audio/*" multiple></label>
-      <p id="storage" class="hint"></p>
     </div>
-    <p class="hint">Local files are copied into Media Hub. Originals stay untouched. Up to 2 GB per file. Browser codec support varies; a clip that cannot preview may still export.</p>
+    <p class="hint">Up to 2 GB per file. The editor works on copies and saves your timeline in this browser.</p>
+    {% if not source %}<p id="library-tip" class="hint" hidden>For a saved file, go to <a href="/#library">Library</a> and choose Details → Open in editor.</p>{% endif %}
     <progress id="upload-progress" max="100" value="0" hidden aria-label="Import progress"></progress><p id="upload-status" role="status"></p>
-    <details><summary>Imported files <span id="asset-count">0</span></summary><div id="assets"></div></details>
+    <details id="imported" hidden><summary>Imported files <span id="asset-count">0</span></summary><div id="assets"></div></details>
   </section>
-  <div class="edit-layout studio-preview">
-    <aside class="preview-panel"><h2>Preview</h2><video id="preview" controls playsinline preload="metadata"></video><p id="preview-label" class="hint">Tap the ruler to seek, or play the timeline.</p><div class="import-row"><button id="play" class="secondary" type="button">{{ icon('play') }}Play timeline</button><button id="stop" class="secondary" type="button">Stop</button><output id="timecode">0:00.00</output></div><p class="hint">Preview includes audio layers, timing and speed. Browser timing is approximate. Reversed video uses silent frame-seeking preview; reversed audio is heard in the export. Final framing, limiting and volume boosts are applied on export.</p></aside>
-    <section class="inspector-panel" aria-labelledby="selection-title"><p class="eyebrow">CLIP CONTROLS</p><h2 id="selection-title">Select a clip</h2><div id="timeline"></div></section>
+  <nav id="editor-nav" hidden aria-label="Editing shortcuts">
+    <a href="#preview-panel">Preview</a><a href="#timeline-title">Timeline</a>
+    <a href="#clip-controls">Clip</a><a href="#export-title">Export</a>
+  </nav>
+  <div class="edit-layout studio-preview" id="studio" hidden>
+    <aside id="preview-panel" class="preview-panel">
+      <h2>Preview</h2>
+      <video id="preview" controls playsinline preload="metadata"></video>
+      <p id="preview-label" class="hint">Tap the ruler to seek, or play the timeline.</p>
+      <div class="import-row"><button id="play" class="secondary" type="button">{{ icon('play') }}Play timeline</button><button id="stop" class="secondary" type="button">Stop</button><output id="timecode">0:00.00</output></div>
+      <details><summary>Preview limits</summary><p class="hint">Timing is approximate. Reversed video previews silently. Exports include reversed audio, framing, limiting and volume boosts. Clips that won’t play here may still export.</p></details>
+    </aside>
+    <section class="inspector-panel" id="clip-controls" aria-labelledby="selection-title"><p class="eyebrow">CLIP CONTROLS</p><h2 id="selection-title">Select a clip</h2><div id="timeline"></div></section>
   </div>
-  <section class="sequencer" aria-labelledby="timeline-title">
-    <div class="collection-heading"><div><p class="eyebrow">02 / EDIT</p><h2 id="timeline-title">Timeline</h2></div><button id="clear" class="secondary" type="button">Clear timeline</button></div>
+  <section id="sequencer" class="sequencer" hidden aria-labelledby="timeline-title">
+    <div class="collection-heading"><div><h2 id="timeline-title">Timeline</h2></div><button id="clear" class="secondary" type="button">Clear timeline</button></div>
     <div class="timeline-tools">
       <div>
         <button id="undo" class="secondary" disabled>↶ Undo</button>
@@ -47,16 +67,16 @@
     <label class="seek-label">Playhead <input id="seek" type="range" min="0" max="1" step="0.01" value="0"></label>
     <div id="timeline-scroll" tabindex="0" aria-label="Timeline; scroll horizontally to see more"><div id="timeline-surface"></div></div>
     <p id="timeline-status" class="hint" role="status" aria-live="polite"></p>
-    <p class="hint">Drag video blocks to reorder. Drag either edge to trim or restore source footage. Video edits close gaps; linked audio follows. Detach audio to move or trim it separately. Drag music between three audio tracks; overlapping clips mix together. Audio beyond the video end is not exported. Arrow keys on handles trim precisely; Shift makes larger steps.</p>
-    <p id="empty">Add a video to begin. Your timeline saves automatically in this browser.</p>
+    <details><summary>Trimming and audio tracks</summary><p class="hint">Drag video blocks to reorder. Drag either edge to trim or restore source footage. Video edits close gaps; linked audio follows. Detach audio to move or trim it separately. Drag music between three audio tracks; overlapping clips mix together. Audio beyond the video end is not exported. Arrow keys on handles trim precisely. Shift makes larger steps.</p></details>
+    <p id="empty">Add a video to preview or export your timeline.</p>
   </section>
-  <section class="composer" aria-labelledby="export-title"><div class="section-label"><span class="step">03</span><h2 id="export-title">Export video</h2></div>
-    <div class="export-options"><label>Quality<select id="profile"><option value="lossless" selected>Lossless master · MKV</option><option value="instagram">Instagram · high-quality MP4 (lossy)</option></select></label><label>Instagram frame<select id="shape" disabled><option value="portrait" selected>Reels / Stories · 1080 × 1920</option><option value="feed">Feed · 1080 × 1350</option><option value="square">Square · 1080 × 1080</option><option value="landscape">Landscape · 1920 × 1080</option></select></label></div>
-    <p id="quality-help" class="hint">Lossless master preserves native video pixels, bit depth and frames without resizing or fixed-frame-rate conversion. Video uses lossless FFV1; audio uses uncompressed PCM. Trim, speed and audio edits still change the content. Clips need matching dimensions, orientation, pixel format and color settings; audio needs matching sample rates and channels. Large MKV files are for keeping a master, not direct Instagram uploads; play them in a compatible player such as VLC.</p>
+  <section id="export-panel" class="composer" aria-labelledby="export-title" hidden><div class="section-label"><h2 id="export-title">Export video</h2></div>
+    <div class="export-options"><label>Quality<select id="profile"><option value="lossless" selected>Lossless master · MKV</option><option value="instagram">Instagram · high-quality MP4 (lossy)</option></select></label><label id="shape-field" hidden>Instagram frame<select id="shape" disabled><option value="portrait" selected>Reels / Stories · 1080 × 1920</option><option value="feed">Feed · 1080 × 1350</option><option value="square">Square · 1080 × 1080</option><option value="landscape">Landscape · 1920 × 1080</option></select></label></div>
+    <details><summary>Format and file requirements</summary><p id="quality-help" class="hint">Lossless master preserves native video pixels, bit depth and frames without resizing or fixed-frame-rate conversion. Video uses lossless FFV1; audio uses uncompressed PCM. Trim, speed and audio edits still change the content. Clips need matching dimensions, orientation, pixel format and color settings; audio needs matching sample rates and channels. Use a compatible player such as VLC for the MKV master.</p></details>
     <label id="lossy-consent" class="choice" hidden><input type="checkbox" id="allow-lossy"> I understand the Instagram MP4 uses lossy compression.</label>
-    <p class="hint">Place and trim music on the audio tracks. Looping is optional in each audio clip’s controls. Set video volume to 0% to use music alone. HDR footage is rejected until color-managed export is available, to avoid silently changing its colors.</p>
-    <div class="export-bar"><p id="duration">0 clips · 0:00</p><button id="export" class="primary" disabled>Export lossless master</button></div><p class="hint">Keep Termux running. Lossless masters can require many GB of free space, including temporary files. One export runs at a time.</p>
+    <p class="hint">HDR footage cannot be exported. Keep Termux running.</p>
+    <div class="export-bar"><p id="duration">0 clips · 0:00</p><button id="export" class="primary" disabled>Export lossless master</button></div><p class="hint" id="space-note">Lossless exports can need several GB of free space.</p>
   </section>
-  <section class="collection" aria-labelledby="exports-title"><div class="collection-heading"><h2 id="exports-title">Your exports</h2><span class="hint">Saved on this device</span></div><p id="connection" role="status"></p><div id="exports"></div></section>
-</main><footer><span>MEDIA HUB / STUDIO</span><span>On your device. At your pace.</span></footer>
+  <p id="connection" role="status"></p><section class="collection" aria-labelledby="exports-title" id="export-list" hidden><div class="collection-heading"><h2 id="exports-title">Your exports</h2><span class="hint">Saved on this device</span></div><div id="exports"></div></section>
+</main>
 </div></body></html>

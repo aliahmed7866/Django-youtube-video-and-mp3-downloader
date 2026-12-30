@@ -81,6 +81,7 @@ def install_vlc(app, store):
             if not job:
                 abort(404)
             title = job['title'] or job['episode_label'] or 'Your download'
+            collection = job['batch_id']
             path = ready_path(store, job)
             ready, total = int(path is not None), 1
             audio = job['kind'] == 'audio'

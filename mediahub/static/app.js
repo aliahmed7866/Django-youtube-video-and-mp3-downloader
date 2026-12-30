@@ -6,15 +6,31 @@ const formats = {
   video: [['360', '360p · Small'], ['480', '480p · Standard'], ['720', '720p · HD'], ['1080', '1080p · Full HD']],
   audio: [['128', '128 kbps · Small'], ['192', '192 kbps · Balanced'], ['320', '320 kbps · High']]
 };
-let jobs = [], filter = 'all', previous = '', paused = false, historyLimit = 200, refreshPromise;
+const pageSize = 60;
+const libraryTools = $('#view-library').dataset.libraryTools === 'yes';
+let jobs = [], filter = 'all', paused = false, historyLimit = pageSize, refreshPromise;
 let activeSeries = '', seriesGroups = [], currentCast = null, freeBytes = 0;
-let loadedSingles = false;
-const filtering = () => filter !== 'all' || !!$('#search').value.trim() ||
-  $('#media-filter').value !== 'all' || $('#source-filter').value !== 'all';
-const singlesOnly = () => !activeSeries && !filtering();
-function libraryFilterChanged() {
+let libraryTimer, loadedKey = '', hasMore = false, busyQueue = false, allLoaded = false;
+const jobRows = new Map();
+function libraryFilters() {
+  return {text: $('#search').value.trim(), status: filter,
+    platform: $('#source-filter').value, media: $('#media-filter').value};
+}
+function filtering({text, status, platform, media} = libraryFilters()) {
+  return status !== 'all' || !!text || media !== 'all' || platform !== 'all' ||
+    (activeSeries && $('#unwatched').checked);
+}
+function requestKey() {
+  return activeSeries || JSON.stringify([libraryFilters(), historyLimit]);
+}
+function libraryFilterChanged(event) {
+  clearTimeout(libraryTimer);
+  historyLimit = pageSize;
+  $('#library-message').textContent = '';
+  const pending = !activeSeries && !allLoaded && loadedKey !== requestKey();
+  $('#jobs').setAttribute('aria-busy', String(pending));
   render();
-  if (!activeSeries && loadedSingles !== singlesOnly()) refresh();
+  if (pending) libraryTimer = setTimeout(refresh, event?.type === 'input' ? 180 : 0);
 }
 let activeView = 'add';
 const viewHashes = {add:'download', library:'library', discover:'anime'};
@@ -48,12 +64,27 @@ function coverArt(title) {
   return art;
 }
 function message(text) {
-  $('#message').textContent = text;
-  $('#library-message').textContent = text;
+  $(activeView === 'library' ? '#library-message' : '#message').textContent = text;
 }
+function showTools(target) {
+  const dialog = $('#app-tools');
+  if (!dialog.open) dialog.showModal();
+  if (target && target !== dialog) {
+    const section = target.closest('details');
+    if (section) section.open = true;
+    target.scrollIntoView({block:'nearest'});
+  }
+}
+$('#open-tools').onclick = () => showTools();
+$('#close-tools').onclick = () => $('#app-tools').close();
+$('#app-tools').onclose = () => {
+  if (document.getElementById(location.hash.slice(1))?.closest('#app-tools')) showView(activeView, {scroll:false});
+};
 function showView(name, {scroll = true, remember = true} = {}) {
   if (!['discover','library','add'].includes(name)) return;
   const focusWasInPanel = document.activeElement?.closest('.app-view');
+  const enteringLibrary = name === 'library' && activeView !== name;
+  if ($('#app-tools').open) $('#app-tools').close();
   activeView = name;
   for (const panel of document.querySelectorAll('.app-view')) panel.hidden = panel.id !== 'view-' + name;
   for (const button of document.querySelectorAll('[data-view]')) {
@@ -66,7 +97,8 @@ function showView(name, {scroll = true, remember = true} = {}) {
   }
   const panel = $('#view-' + name);
   if (focusWasInPanel?.hidden) { panel.tabIndex = -1; panel.focus({preventScroll:true}); }
-  if (scroll) panel.scrollIntoView({block:'start'});
+  if (scroll) window.scrollTo(0, 0);
+  if (enteringLibrary && scroll && loadedKey && !refreshPromise) refresh();
 }
 function restoreView() {
   if (sharedViewPending) { sharedViewPending = false; showView('add', {scroll:false}); return; }
@@ -88,9 +120,7 @@ function restoreView() {
     return;
   }
   if (target?.closest('#app-tools')) {
-    $('#app-tools').open = true;
-    if (target.tagName === 'DETAILS') target.open = true;
-    target.scrollIntoView({block:'start'});
+    showTools(target);
     return;
   }
   let saved = 'add';
@@ -108,15 +138,19 @@ for (const button of document.querySelectorAll('[data-view]')) {
     event.preventDefault(); showView(buttons[next].dataset.view); buttons[next].focus({preventScroll:true});
   };
 }
-for (const button of document.querySelectorAll('[data-go-view]')) button.onclick = () => showView(button.dataset.goView);
+for (const button of document.querySelectorAll('[data-go-view]')) button.onclick = () => {
+  $('#series-import').open = false;
+  showView(button.dataset.goView);
+  $('#url').focus({preventScroll:true});
+};
 window.addEventListener('hashchange', () => { restoreView(); refresh(); });
 function source(url) {
   try {
-    const host = new URL(url).hostname;
+    const host = new URL(url).hostname.replace(/\.$/, '');
     if (['x.com', 'twitter.com'].some(domain => host === domain || host.endsWith('.' + domain))) return 'X/Twitter';
     if (host === 'instagram.com' || host.endsWith('.instagram.com')) return 'Instagram';
     if (host === 'tiktok.com' || host.endsWith('.tiktok.com')) return 'TikTok';
-    if (host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com')) return 'YouTube';
+    if (host === 'youtu.be' || host.endsWith('.youtu.be') || host === 'youtube.com' || host.endsWith('.youtube.com')) return 'YouTube';
     return host.replace(/^www\./, '');
   } catch {}
   return 'Media';
@@ -168,12 +202,20 @@ function setFormat(kind) {
   }));
   syncSeriesFormat();
 }
+function showFormat() {
+  const kind = $('#series-kind').value;
+  const quality = $('#series-quality').value;
+  const format = kind === 'audio' ? 'MP3 · ' + quality + ' kbps' : 'MP4 · ' + quality + 'p';
+  $('#batch-format').textContent = format + ($('#series-browser').checked ? ' · Browser playback' : ' · Automatic');
+  $('#mode-indicator').textContent = $('#browser-mode').checked ? 'Browser playback' : '';
+}
 function syncSeriesFormat() {
   const kind = $('input[name=kind]:checked').value;
   $('#series-kind').value = kind;
   $('#series-quality').replaceChildren(...formats[kind].map(([value,label]) => {
     const option = node('option',label); option.value = value; option.selected = value === $('#quality').value; return option;
   }));
+  showFormat();
 }
 async function api(url, method = 'GET', data, timeoutMs = 15000) {
   const controller = new AbortController();
@@ -296,203 +338,286 @@ $('#check-browser').onclick = async () => {
 };
 
 function render() {
-  const search = $('#search').value.trim().toLowerCase();
-  const platform = $('#source-filter').value;
-  const media = $('#media-filter').value;
-  const filtered = filtering();
+  const filters = libraryFilters(), {platform, media} = filters;
+  const search = filters.text.toLowerCase();
+  const filtered = filtering(filters);
   const overview = !activeSeries && !filtered;
   const collections = activeSeries || overview ? seriesGroups :
     (search && filter === 'all' && platform === 'all' ? seriesGroups.filter(group =>
       (media === 'all' || media === group.kind) && group.name.toLowerCase().includes(search)) : []);
   renderSeries(collections);
   $('#search').placeholder = activeSeries ? 'Search this collection' : 'Search files and collections';
-  $('#library-toggle').textContent = (filter === 'all' && media === 'all' && platform === 'all') ? 'Filters' : 'Filters •';
-  const visible = jobs.filter(job => {
-    if (overview && job.batch_id) return false;
+  const hiddenWatched = activeSeries && $('#unwatched').checked;
+  const extra = Number(media !== 'all') + Number(platform !== 'all') + Number(!!hiddenWatched);
+  $('#library-toggle span').textContent = extra ? 'Filters (' + extra + ')' : 'Filters';
+  const names = new Map(seriesGroups.map(group => [group.id,group.name]));
+  const matched = libraryTools && !allLoaded && !activeSeries && loadedKey === requestKey() ? jobs : jobs.filter(job => {
+    if (overview && job.batch_id || hiddenWatched && job.watched) return false;
     const name = source(job.active_url || job.url);
     const matchesSource = platform === 'all' || platform === name || (platform === 'web' && !socialSources.has(name));
     const matchesStatus = filter === 'all' || (filter === 'active' ? active(job) : job.status === filter);
-    return matchesSource && matchesStatus && (media === 'all' || job.kind === media) && (job.title + ' ' + (job.episode_label || '') + ' ' + job.url + ' ' + name).toLowerCase().includes(search);
+    const fields = [job.title, job.episode_label, job.url, job.active_url, name, activeSeries ? '' : names.get(job.batch_id)];
+    return matchesSource && matchesStatus && (media === 'all' || job.kind === media) &&
+      (!search || fields.some(value => value?.toLowerCase().includes(search)));
   });
+  const visible = activeSeries ? matched.slice(0,historyLimit) : matched;
+  const more = activeSeries ? visible.length < matched.length : hasMore && historyLimit < 5000;
+  const pending = $('#jobs').getAttribute('aria-busy') === 'true';
+  $('#load-more').hidden = pending || !more;
+  $('#load-more').textContent = activeSeries ? 'Show more items' : 'Show more history';
   $('#list-label').textContent = activeSeries ? 'Items' : filtered ? 'Matching files' : seriesGroups.length ? 'Singles' : 'Downloads';
-  $('.downloads-list').hidden = !visible.length && overview && !!seriesGroups.length;
-  $('#count').textContent = visible.length;
-  const signature = JSON.stringify([activeSeries, collections.length, visible, filter, platform, media, search, jobs.length]);
-  if (signature === previous) return;
-  previous = signature;
-  // Restore keyboard focus across polling updates without changing the open player.
+  $('.downloads-list').hidden = !visible.length && !more && !activeSeries && !!collections.length;
+  $('#count').textContent = pending ? '…' : more && !activeSeries ? visible.length + '+' : matched.length;
+  $('#filter-info').hidden = $('#clear-filters').hidden = !filtered;
+  $('#filter-description').textContent = [
+    media !== 'all' && $('#media-filter').selectedOptions[0].textContent,
+    platform !== 'all' && $('#source-filter').selectedOptions[0].textContent,
+    hiddenWatched && $('#unwatched-option span').textContent
+  ].filter(Boolean).join(' · ') || (search ? 'Search results' : 'Filtered by status');
+  $('#empty').hidden = pending || !!visible.length || (collections.length > 0 && !activeSeries);
+  $('#empty h3').textContent = filtered ? 'No matching downloads' : 'No downloads yet';
+  $('#empty p').textContent = filtered ? 'Try another search or clear the filters.' : 'Add a link or choose a show in Anime.';
+  $('#empty button').hidden = !!filtered;
+  // Keep unchanged rows mounted. A progress tick should not disturb a focused action or open details.
   const focusKey = document.activeElement?.dataset.focusKey;
-  $('#jobs').replaceChildren();
-  $('#empty').hidden = visible.length > 0 || (collections.length > 0 && !activeSeries);
-  $('#clear-filters').hidden = !(filter !== 'all' || search || platform !== 'all' || media !== 'all');
-  $('#empty h3').textContent = jobs.length ? 'No downloads match this view.' : 'No downloads yet.';
-  $('#empty p').textContent = jobs.length ? 'Try another filter, search, or load more history.' : 'Open Download and paste a link to save your first video or audio file.';
-  for (const job of visible) {
-    const card = node('article', '', 'job'); card.dataset.status = job.status;
-    const badge = node('div', job.batch_id ? (job.watched ? '✓' : job.position) : '', 'job-icon');
-    if (!job.batch_id) badge.append(icon(job.kind === 'audio' ? 'audio' : 'video'));
-    card.append(badge);
-    card.classList.toggle('watched', !!job.watched);
-    const content = node('div', '');
-    if (job.batch_id && !activeSeries) {
-      const group = seriesGroups.find(group=>group.id===job.batch_id);
-      content.append(actionButton((group?.name || 'Collection') + ' →',job.id + ':group',()=>viewSeries(job.batch_id),'episode-label'));
-    }
-    content.append(node('span', job.batch_id ? job.episode_label : source(job.active_url || job.url), 'source-badge'), node('h3', job.title || job.episode_label || `${job.kind === 'audio' ? 'Audio' : 'Video'} from ${source(job.url)}`), node('p',
-      `${job.kind === 'audio' ? 'MP3' : 'MP4'} · ${job.quality}${job.kind === 'audio' ? ' kbps' : 'p max'} · ${new Date(job.created * 1000).toLocaleDateString()}`));
-    const statuses = {complete: 'Ready to play or save', processing: 'Finishing your file…', queued: paused ? 'Waiting · Queue paused' : 'Waiting in queue', cancelling: 'Cancelling…', cancelled: 'Cancelled', failed: 'Needs attention'};
-    if (job.batch_id) {
-      if (job.watched) statuses.complete = job.kind === 'audio' ? 'Played' : 'Watched';
-      if (job.file_bytes === 0) statuses.complete = 'Saved file missing · Download again in Details';
-      else if (job.file_bytes) statuses.complete += ' · ' + bytesLabel(job.file_bytes);
-    }
-    let transfer = `Downloading · ${Math.round(job.progress)}%`;
-    if (job.progress === -1) transfer = 'Looking for video in the browser…';
-    if (job.progress === -2) transfer = 'Recording playback in real time…';
-    if (job.speed_bps > 0 && job.stage === 'download') transfer += ' · ' + transferRate(job.speed_bps);
-    if (job.retry_count) {
-      const retry = `Retry ${job.retry_count} of 3`;
-      const held = paused || seriesGroups.some(group => group.id === job.batch_id && group.paused);
-      statuses.queued = held ? retry + ' · Paused' : retry + ' · After ' + new Date(job.retry_at * 1000).toLocaleTimeString();
-      transfer = retry + ' · ' + transfer;
-      statuses.failed += ' · ' + job.retry_count + (job.retry_count === 1 ? ' retry used' : ' retries used');
-    }
-    content.append(node('p', job.status === 'downloading' ? transfer : statuses[job.status] || job.status, 'status'));
-    const subtitles = subtitleInfo(job);
-    if (subtitles?.summary) content.append(node('p', subtitles.summary, 'subtitle-summary' + (subtitles.warning ? ' job-error' : '')));
-    if (job.stage_label && ['downloading','processing','failed'].includes(job.status)) {
-      content.append(node('p', `${job.status === 'failed' ? 'Stopped at' : 'Step'}: ${job.stage_label}`));
-    }
-    if (active(job) && job.status !== 'queued') {
-      const progress = document.createElement('progress'); progress.max = 100;
-      if (job.status === 'downloading' && job.progress >= 0) progress.value = job.progress;
-      progress.setAttribute('aria-label', 'Download progress'); content.append(progress);
-    }
-    if (job.error) content.append(node('p', job.error.length > 240 ? job.error.slice(0,237) + '…' : job.error, 'job-error'));
-    card.append(content);
-    const actions = node('div', '', 'actions');
-    const details = document.createElement('details'); details.className = 'job-more'; details.open = openJobDetails.has(job.id);
-    const detailToggle = node('summary', 'Details'); detailToggle.dataset.focusKey = job.id + ':details'; details.append(detailToggle);
-    if (job.error?.length > 240) details.append(node('p', job.error, 'failure-detail'));
-    if (subtitles) details.append(node('p', subtitles.detail, 'subtitle-detail hint'));
-    const extraActions = node('div','','actions'); details.append(extraActions);
-    details.ontoggle = () => { if (!details.isConnected) return; if (details.open) openJobDetails.add(job.id); else openJobDetails.delete(job.id); };
-    const diagnostic = node('button', 'Diagnostics'); diagnostic.dataset.focusKey = job.id + ':diagnostics';
-    diagnostic.onclick = () => openDiagnostics(job);
-    if (job.status === 'failed' && job.error?.includes('screen recording')) {
-      const add = node('a', 'Import recording'); add.href = '/editor#import-title'; actions.append(add);
-    }
-    if (job.status === 'failed' && job.error?.includes('rowser playback')) {
-      const setup = node('a', 'Browser playback help'); setup.href = '#browser-playback';
-      setup.onclick = () => { $('#app-tools').open = true; $('#browser-playback').open = true; };
-      extraActions.append(setup);
-    }
-    if (job.status === 'complete') {
-      if (job.file_bytes !== 0) {
-        const vlc = MediaHubVLC.link('jobs', job.id, job.batch_id ? 'Only this item in VLC' : 'Open in VLC', job.kind === 'audio', job.title || '');
-        if (job.batch_id) {
-          const from = MediaHubVLC.link('series', job.batch_id, 'Play from here in VLC', false, itemName(job), job.id);
-          from.classList.add('play-action'); actions.append(from);
-          const past = job.kind === 'audio' ? 'played' : 'watched';
-          const mark = actionButton(job.watched ? 'Undo ' + past : 'Mark ' + past, job.id + ':watched', () => markWatched(job));
-          mark.setAttribute('aria-pressed', String(!!job.watched));
-          actions.append(mark); extraActions.append(vlc);
-          if (job.position > 1) extraActions.append(actionButton('Mark ' + past + ' through here', job.id + ':through', () => markWatched(job,true)));
-        } else {
-          vlc.classList.add('play-action'); actions.append(vlc);
-        }
-        const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play');
-        play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job);
-        (job.batch_id ? extraActions : actions).append(play);
-        const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; extraActions.append(save);
-      }
-      if (subtitles) { const help = node('a','Subtitles in VLC'); help.href = `/vlc/jobs/${job.id}#vlc-subtitles`; extraActions.append(help); }
-      const hasEnglish = subtitleCodes(job).some(code => /^en(?:g)?(?:[-_]|$)/i.test(code));
-      if (job.file_bytes === 0 || (subtitles && (job.subtitle_status !== 'included' || !hasEnglish))) {
-        const usePlayer = retryWithPlayer(job);
-        const again = node('button', usePlayer ? 'Download again with browser playback' : 'Download again');
-        again.dataset.focusKey = job.id + ':download-again';
-        again.onclick = async () => {
-          again.disabled = true;
-          try {
-            let backups = job.backups || [];
-            if (typeof backups === 'string') { try { backups = JSON.parse(backups); } catch { backups = []; } }
-            await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:usePlayer ? 'browser' : job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
-            message(job.file_bytes === 0 ? 'Added a new download.' : 'Added a new download to check available subtitles. Your saved file is unchanged.');
-            await viewSeries('');
-          } catch (error) { message(error.message); }
-          finally { again.disabled = false; }
-        };
-        extraActions.append(again);
-      }
-    }
-    const original = node('a', 'Original page'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; extraActions.append(original);
-    function addAction(label, action, method = 'POST', target = actions) {
-      const button = node('button', label); button.dataset.focusKey = job.id + ':' + action;
-      button.onclick = async () => {
-        if (!action && !confirm('Remove this download and its saved file?' +
-            (currentCast?.collection === job.batch_id ? ' Any continuous video using it will also be cleared.' : ''))) return;
-        button.disabled = true;
-        try {
-          await api(`/api/jobs/${job.id}${action}`, method);
-          if (refreshPromise) await refreshPromise;
-          await refresh();
-        } catch (error) { message(error.message); }
-        finally { button.disabled = false; }
-      };
-      target.append(button);
-    }
-    if (active(job) && job.status !== 'cancelling') addAction('Cancel', '/cancel');
-    if (['failed', 'cancelled'].includes(job.status)) addAction('Retry', '/retry');
-    if (['failed','cancelled','queued'].includes(job.status)) {
-      const change = node('button','Change source'); change.dataset.focusKey=job.id+':source';
-      change.onclick=()=>openSourceDialog(job); actions.append(change);
-    }
-    (['failed','downloading','processing'].includes(job.status) ? actions : extraActions).append(diagnostic);
-    if (['complete', 'failed', 'cancelled'].includes(job.status)) addAction('Remove', '', 'DELETE', extraActions);
-    actions.append(details);
-    card.append(actions); $('#jobs').append(card);
+  const list = $('#jobs');
+  const ids = new Set(visible.map(job => job.id));
+  for (const [id, row] of jobRows) {
+    if (!ids.has(id)) { row.card.remove(); jobRows.delete(id); }
   }
-  if (focusKey) [...document.querySelectorAll('[data-focus-key]')].find(element => element.dataset.focusKey === focusKey)?.focus({preventScroll: true});
+  let cursor = list.firstElementChild;
+  const groupPaused = new Set(seriesGroups.filter(group => group.paused).map(group => group.id));
+  for (const job of visible) {
+    const held = paused || groupPaused.has(job.batch_id);
+    const key = JSON.stringify([job, activeSeries, names.get(job.batch_id), job.status === 'queued' && held]);
+    let row = jobRows.get(job.id);
+    if (!row || row.key !== key) {
+      const card = jobCard(job,held);
+      if (row) {
+        if (cursor === row.card) cursor = card;
+        row.card.replaceWith(card);
+      }
+      row = {key,card};
+      jobRows.set(job.id, row);
+    }
+    if (row.card !== cursor) list.insertBefore(row.card,cursor);
+    cursor = row.card.nextElementSibling;
+  }
+  if (focusKey && !document.activeElement?.dataset.focusKey) {
+    [...list.querySelectorAll('[data-focus-key]')].find(el => el.dataset.focusKey === focusKey)?.focus({preventScroll:true});
+  }
 }
+
+function jobCard(job, held) {
+  const card = node('article', '', 'job'); card.dataset.status = job.status;
+  card.dataset.id = job.id;
+  const badge = node('div', job.batch_id ? (job.watched ? '✓' : job.position) : '', 'job-icon');
+  badge.setAttribute('aria-hidden','true');
+  if (!job.batch_id) badge.append(icon(job.kind === 'audio' ? 'audio' : 'video'));
+  card.append(badge);
+  card.classList.toggle('watched', !!job.watched);
+  const content = node('div', '');
+  if (job.batch_id && !activeSeries) {
+    const group = seriesGroups.find(group=>group.id===job.batch_id);
+    content.append(actionButton((group?.name || 'Collection') + ' →',job.id + ':group',()=>viewSeries(job.batch_id),'episode-label'));
+  }
+  const origin = source(job.active_url || job.url);
+  const title = job.title || job.episode_label || (job.kind === 'audio' ? 'Audio from ' : 'Video from ') + origin;
+  const label = job.batch_id ? job.episode_label : origin;
+  if (label && label !== title) content.append(node('span', label, 'source-badge'));
+  content.append(node('h3', title));
+  const format = job.kind === 'audio' ? 'MP3 · ' + job.quality + ' kbps' : 'MP4 · ' + job.quality + 'p max';
+  const statuses = {complete: job.watched ? (job.kind === 'audio' ? 'Played' : 'Watched') : 'Ready',
+    processing:'Finishing file…', queued:held ? 'Paused' : 'Waiting in queue', cancelling:'Cancelling…',
+    cancelled:'Cancelled', failed:'Failed'};
+  if (job.file_bytes === 0) statuses.complete = 'File missing · Download again in Details';
+  else if (job.file_bytes) statuses.complete += ' · ' + bytesLabel(job.file_bytes);
+  let transfer = `Downloading · ${Math.round(job.progress)}%`;
+  if (job.progress === -1) transfer = 'Looking for video in the browser…';
+  if (job.progress === -2) transfer = 'Recording playback in real time…';
+  if (job.speed_bps > 0 && job.stage === 'download') transfer += ' · ' + transferRate(job.speed_bps);
+  if (job.retry_count) {
+    const retry = `Retry ${job.retry_count} of 3`;
+    statuses.queued = held ? retry + ' · Paused' : retry + ' · After ' + new Date(job.retry_at * 1000).toLocaleTimeString();
+    transfer = retry + ' · ' + transfer;
+    statuses.failed += ' · ' + job.retry_count + (job.retry_count === 1 ? ' retry used' : ' retries used');
+  }
+  const state = job.status === 'downloading' ? transfer : statuses[job.status] || job.status;
+  content.append(node('p',state + (job.status === 'complete' && job.file_bytes === 0 ? '' : ' · ' + format),'status'));
+  const subtitles = subtitleInfo(job);
+  if (subtitles?.summary && job.file_bytes !== 0) content.append(node('p', subtitles.summary, 'subtitle-summary' + (subtitles.warning ? ' job-error' : '')));
+  if (active(job) && job.status !== 'queued') {
+    const progress = document.createElement('progress'); progress.max = 100;
+    if (job.status === 'downloading' && job.progress >= 0) progress.value = job.progress;
+    progress.setAttribute('aria-label', 'Download progress'); content.append(progress);
+  }
+  if (job.error) content.append(node('p', job.error.length > 240 ? job.error.slice(0,237) + '…' : job.error, 'job-error'));
+  card.append(content);
+  const actions = node('div', '', 'actions');
+  const details = document.createElement('details'); details.className = 'job-more'; details.open = openJobDetails.has(job.id);
+  const detailToggle = node('summary', 'Details'); detailToggle.dataset.focusKey = job.id + ':details'; details.append(detailToggle);
+  details.append(node('p',[origin, new Date(job.created * 1000).toLocaleDateString(),
+    job.mode === 'browser' ? 'Browser playback' : 'Automatic'].join(' · '),'hint'));
+  if (job.stage_label && ['downloading','processing','failed'].includes(job.status)) {
+    details.append(node('p', (job.status === 'failed' ? 'Stopped at ' : 'Step · ') + job.stage_label));
+  }
+  if (job.error?.length > 240) details.append(node('p', job.error, 'failure-detail'));
+  if (subtitles && job.file_bytes !== 0) details.append(node('p', subtitles.detail, 'subtitle-detail hint'));
+  const extraActions = node('div','','actions'); details.append(extraActions);
+  details.ontoggle = () => { if (!details.isConnected) return; if (details.open) openJobDetails.add(job.id); else openJobDetails.delete(job.id); };
+  const diagnostic = node('button', 'Diagnostics'); diagnostic.dataset.focusKey = job.id + ':diagnostics';
+  diagnostic.onclick = () => openDiagnostics(job);
+  if (job.status === 'failed' && job.error?.includes('screen recording')) {
+    const add = node('a', 'Import recording'); add.href = '/editor#import-title'; actions.append(add);
+  }
+  if (job.status === 'failed' && job.error?.includes('rowser playback')) {
+    const setup = node('a', 'Browser playback help'); setup.href = '#browser-playback';
+    setup.onclick = event => { event.preventDefault(); showTools($('#browser-playback')); };
+    extraActions.append(setup);
+  }
+  if (job.status === 'complete') {
+    if (job.file_bytes !== 0) {
+      const vlc = MediaHubVLC.link('jobs', job.id, job.batch_id ? 'Only this item in VLC' : 'Open in VLC', job.kind === 'audio', job.title || '');
+      if (job.batch_id) {
+        const from = MediaHubVLC.link('series', job.batch_id, 'Play from here in VLC', false, itemName(job), job.id);
+        from.classList.add('play-action'); actions.append(from);
+        const past = job.kind === 'audio' ? 'played' : 'watched';
+        const mark = actionButton(job.watched ? 'Undo ' + past : 'Mark ' + past, job.id + ':watched', () => markWatched(job));
+        mark.setAttribute('aria-pressed', String(!!job.watched));
+        actions.append(mark); extraActions.append(vlc);
+        if (job.position > 1) extraActions.append(actionButton('Mark ' + past + ' through here', job.id + ':through', () => markWatched(job,true)));
+      } else {
+        vlc.classList.add('play-action'); actions.append(vlc);
+      }
+      const play = node('button', job.kind === 'audio' ? 'Listen' : 'Play');
+      play.dataset.focusKey = job.id + ':play'; play.onclick = () => openPlayer(job);
+      (job.batch_id ? extraActions : actions).append(play);
+      if (libraryTools) {
+        const edit = node('a','Open in editor');
+        edit.href = '/editor?job=' + job.id;
+        extraActions.append(edit);
+      }
+      const save = node('a', 'Save file'); save.href = `/api/jobs/${job.id}/file`; extraActions.append(save);
+    }
+    if (subtitles && job.file_bytes !== 0) { const help = node('a','Subtitles in VLC'); help.href = `/vlc/jobs/${job.id}#vlc-subtitles`; extraActions.append(help); }
+    const hasEnglish = subtitleCodes(job).some(code => /^en(?:g)?(?:[-_]|$)/i.test(code));
+    if (job.file_bytes === 0 || (subtitles && (job.subtitle_status !== 'included' || !hasEnglish))) {
+      const usePlayer = retryWithPlayer(job);
+      const again = node('button', usePlayer ? 'Download again with browser playback' : 'Download again');
+      again.dataset.focusKey = job.id + ':download-again';
+      again.onclick = async () => {
+        again.disabled = true;
+        try {
+          let backups = job.backups || [];
+          if (typeof backups === 'string') { try { backups = JSON.parse(backups); } catch { backups = []; } }
+          await api('/api/jobs','POST',{url:job.url, kind:job.kind, quality:job.quality, mode:usePlayer ? 'browser' : job.mode || 'auto', backups:Array.isArray(backups) ? backups : []});
+          await viewSeries('', job.file_bytes === 0 ? 'Added a new download.' :
+            'Added a new download to check available subtitles. Your saved file is unchanged.');
+        } catch (error) { message(error.message); }
+        finally { again.disabled = false; }
+      };
+      extraActions.append(again);
+    }
+  }
+  const original = node('a', 'Original page'); original.href = job.url; original.target = '_blank'; original.rel = 'noopener noreferrer'; original.className = 'original'; extraActions.append(original);
+  function addAction(label, action, method = 'POST', target = actions) {
+    const button = node('button', label); button.dataset.focusKey = job.id + ':' + action;
+    if (action === '/retry') button.classList.add('play-action');
+    if (!action) button.classList.add('danger');
+    button.onclick = async () => {
+      if (!action && !confirm('Remove this download and its saved file?' +
+          (currentCast?.collection === job.batch_id ? ' Any continuous video using it will also be cleared.' : ''))) return;
+      button.disabled = true;
+      try {
+        await api(`/api/jobs/${job.id}${action}`, method);
+        if (refreshPromise) await refreshPromise;
+        await refresh();
+      } catch (error) { message(error.message); }
+      finally { button.disabled = false; }
+    };
+    target.append(button);
+  }
+  if (active(job) && job.status !== 'cancelling') addAction('Cancel', '/cancel');
+  if (['failed', 'cancelled'].includes(job.status)) addAction('Retry', '/retry');
+  if (['failed','cancelled','queued'].includes(job.status)) {
+    const change = node('button','Change source'); change.dataset.focusKey=job.id+':source';
+    change.onclick=()=>openSourceDialog(job); extraActions.append(change);
+  }
+  (job.status === 'failed' ? actions : extraActions).append(diagnostic);
+  if (['complete', 'failed', 'cancelled'].includes(job.status)) addAction('Remove', '', 'DELETE', extraActions);
+  actions.append(details);
+  card.append(actions);
+  return card;
+}
+
 function refresh() {
   if (refreshPromise) return refreshPromise;
+  clearTimeout(libraryTimer);
+  const key = requestKey(), selected = activeSeries, filters = libraryFilters();
+  const singles = !selected && !filtering(filters);
+  const search = libraryTools && !selected && !singles && !allLoaded;
   refreshPromise = (async () => {
     try {
-      const singles = singlesOnly(), selected = activeSeries;
-      const data = await api(`/api/jobs?limit=${selected ? 1 : historyLimit}${singles ? '&singles=1' : ''}`);
-      if (singles !== singlesOnly() || selected !== activeSeries) { queueMicrotask(refresh); return; }
-      if (paused !== data.paused) previous = '';
-      seriesGroups = data.series || [];
-      if (selected && !seriesGroups.some(group=>group.id===selected)) {
+      const path = search ? '/api/jobs/search' : '/api/jobs';
+      const query = '?limit=' + (selected ? 1 : historyLimit) + (singles ? '&singles=1' : '') + (selected ? '' : '&sizes=1');
+      const data = await api(path + query, search ? 'POST' : 'GET', search ? filters : undefined);
+      if (key !== requestKey()) return;
+      const groups = data.series || [];
+      if (selected && !groups.some(group=>group.id===selected)) {
         activeSeries = '';
+        resetLibraryFilters();
         if (activeView === 'library') showView('library',{scroll:false});
-        queueMicrotask(refresh); return;
+        return;
       }
-      const selectedJobs = selected ? await api(`/api/series/${selected}/jobs`) : null;
-      if (selected !== activeSeries) return;
-      jobs = selectedJobs ? selectedJobs.jobs : data.jobs; paused = data.paused;
-      loadedSingles = singles;
+      const selectedJobs = selected ? await api('/api/series/' + selected + '/jobs') : null;
+      if (key !== requestKey()) return;
+      seriesGroups = groups;
+      const group = groups.find(g=>g.id===selected);
+      jobs = selectedJobs ? selectedJobs.jobs : data.jobs;
+      paused = data.paused;
+      loadedKey = key;
+      const total = singles ? data.total - groups.reduce((n,g)=>n+g.total,0) : data.total;
+      hasMore = data.more ?? jobs.length < total;
+      allLoaded = !selected && !search && !hasMore && jobs.length === data.total;
+      if (!search && !singles && !selected && libraryTools && !allLoaded) {
+        // A small library grew during local filtering. Repeat with filters applied in storage.
+        loadedKey = '';
+        queueMicrotask(refresh);
+        return;
+      }
       freeBytes = data.free_bytes; currentCast = data.cast;
       renderContinuous();
-      $('#library-tab-count').textContent = data.total; $('#library-tab-count').hidden = !data.total;
-      $('#library-ready').textContent = data.counts.complete || 0;
-      $('#library-active').textContent = ['queued','downloading','processing','cancelling'].reduce((sum,status)=>sum+(data.counts[status]||0),0);
-      $('#library-failed').textContent = data.counts.failed || 0;
-      $('#storage').textContent = `${(data.free_bytes / 1024 ** 3).toFixed(1)} GB free on device`;
-      $('.queue-bar').hidden = !paused && !Number($('#library-active').textContent);
+      const queued = data.counts.queued || 0;
+      const running = (data.counts.downloading || 0) + (data.counts.processing || 0);
+      const activeCount = queued + running + (data.counts.cancelling || 0);
+      busyQueue = !!activeCount || currentCast?.state === 'preparing';
+      $('#library-tab-count').textContent = activeCount > 99 ? '99+' : activeCount;
+      $('#library-tab-count').hidden = !activeCount;
+      $('#library-tab-count').setAttribute('aria-label',activeCount + ' in queue');
+      $('#library-ready').textContent = group ? group.complete : data.counts.complete || 0;
+      $('#library-active').textContent = group ? group.active + group.queued : activeCount;
+      $('#library-failed').textContent = group ? group.failed : data.counts.failed || 0;
+      $('#storage').textContent = (data.free_bytes / 1024 ** 3).toFixed(1) + ' GB free';
+      $('.queue-bar').hidden = !paused && (!activeCount || (group && !group.active && !group.queued));
       const limit = $('#parallel-downloads');
       if (!limit.disabled && limit !== document.activeElement) limit.value = String(data.parallel_downloads);
-      const running = (data.counts.downloading || 0) + (data.counts.processing || 0);
       const rate = data.speed_bps > 0 ? ' · ' + transferRate(data.speed_bps) + ' (' + (data.speed_bps * 8 / 1000000).toFixed(1) + ' Mbps)' : '';
-      $('#queue-summary').textContent = `${paused ? 'Queue paused · ' : ''}${running} active · ${data.counts.queued || 0} waiting${rate}`;
-      $('#pause-queue').textContent = paused ? 'Resume queue' : 'Pause queue';
+      $('#queue-summary').textContent = (paused ? 'Queue paused · ' : '') + running + ' active · ' + queued + ' waiting' + rate;
+      $('#pause-queue').textContent = paused ? 'Resume all' : 'Pause all';
       $('#pause-queue').setAttribute('aria-pressed', String(paused));
-      const total = singles ? data.total - seriesGroups.reduce((n,g)=>n+g.total,0) : data.total;
-      $('#load-more').hidden = Boolean(activeSeries) || jobs.length >= total || historyLimit >= 5000;
-      $('#connection').textContent = $('#app-connection').textContent = ''; render();
-    } catch (error) { $('#connection').textContent = $('#app-connection').textContent = 'Cannot reach Media Hub. Check the service in your admin hub.'; }
-    finally { $('#jobs').setAttribute('aria-busy', 'false'); refreshPromise = null; }
+      $('#app-connection').textContent = '';
+      $('#jobs').setAttribute('aria-busy', 'false');
+      render();
+    } catch (error) {
+      if (key === requestKey()) {
+        $('#app-connection').textContent = error.connection ? 'Cannot reach Media Hub. Check the service in Admin hub.' : error.message;
+        if (!error.connection) console.error(error);
+      }
+    } finally {
+      refreshPromise = null;
+      if (key !== requestKey()) queueMicrotask(refresh);
+      else $('#jobs').setAttribute('aria-busy', 'false');
+    }
   })();
   return refreshPromise;
 }
@@ -517,28 +642,75 @@ $('#pause-queue').onclick = async () => {
   catch (error) { message(error.message); }
   finally { button.disabled = false; }
 };
-$('#load-more').onclick = async () => { if (refreshPromise) await refreshPromise; historyLimit = Math.min(5000, historyLimit + 200); await refresh(); };
+$('#load-more').onclick = async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    if (refreshPromise) await refreshPromise;
+    const before = $('#jobs').children.length;
+    historyLimit = Math.min(5000, historyLimit + pageSize);
+    if (activeSeries) render();
+    else await refresh();
+    $('#jobs').children[before]?.querySelector('a,button,summary')?.focus({preventScroll:true});
+  } finally { button.disabled = false; }
+};
 $('#download-form').addEventListener('submit', async event => {
   event.preventDefault(); $('#submit').disabled = true;
   const submitted = $('#url').value;
   try {
     await api('/api/jobs', 'POST', {url: submitted, kind: $('input[name=kind]:checked').value, quality: $('#quality').value, mode: $('#browser-mode').checked ? 'browser' : 'auto'});
     savePreferences(); if ($('#url').value === submitted) $('#url').value = '';
-    message('Added to your download queue.');
-    await viewSeries('');
-  } catch (error) { message(error.message); }
+    $('#message').textContent = '';
+    await viewSeries('', paused ? 'Added to the paused queue.' : 'Added to your download queue.');
+  } catch (error) { $('#message').textContent = error.message; }
   finally { $('#submit').disabled = false; }
 });
 for (const radio of document.querySelectorAll('input[name=kind]')) radio.addEventListener('change', () => { setFormat(radio.value); savePreferences(); });
 $('#quality').addEventListener('change', () => { savePreferences(); syncSeriesFormat(); });
 $('#series-kind').onchange = () => { $(`input[name=kind][value=${$('#series-kind').value}]`).checked = true; setFormat($('#series-kind').value); savePreferences(); };
-$('#series-quality').onchange = () => { $('#quality').value = $('#series-quality').value; savePreferences(); };
+$('#series-quality').onchange = () => { $('#quality').value = $('#series-quality').value; savePreferences(); showFormat(); };
 if (['audio', 'video'].includes(preferences.kind)) document.querySelector(`input[value=${preferences.kind}]`).checked = true;
 setFormat($('input[name=kind]:checked').value);
+function pasteBatch(text) {
+  const lines = text.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length < 2 || !lines.every(line => /^https?:\/\/\S+$/i.test(line))) return false;
+  if (lines.length > 500) {
+    $('#message').textContent = 'Paste up to 500 links at a time.';
+    return true;
+  }
+  if ((episodeDraft.length || $('#series-text').value.trim()) && !confirm('Replace your current list with the pasted links?')) return true;
+  $('#series-text').value = lines.join('\n');
+  $('#series-name').value = $('#series-page').value = '';
+  $('#series-browser').checked = $('#browser-mode').checked;
+  $('#series-import').open = true;
+  getPreview(false);
+  return true;
+}
+$('#url').addEventListener('paste',event => {
+  if (pasteBatch(event.clipboardData?.getData('text') || '')) event.preventDefault();
+});
+$('#url').oninput = () => { $('#message').textContent = ''; };
+$('#browser-mode').onchange = $('#series-browser').onchange = showFormat;
 $('#paste').onclick = async () => {
-  try { $('#url').value = await navigator.clipboard.readText(); $('#url').focus(); }
-  catch { $('#url').focus(); message('Press and hold the link field, then choose Paste.'); }
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text.trim()) { $('#message').textContent = 'Copy a link first.'; return; }
+    if (pasteBatch(text)) return;
+    $('#url').value = text;
+    $('#url').dispatchEvent(new Event('input'));
+    $('#url').dispatchEvent(new Event('change'));
+  } catch { $('#message').textContent = 'Press and hold the link field, then choose Paste.'; }
+  $('#url').focus();
 };
+function resetLibraryFilters() {
+  $('#source-filter').value = $('#media-filter').value = filter = 'all';
+  $('#search').value = '';
+  $('#unwatched').checked = false;
+  historyLimit = pageSize;
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.filter === 'all'));
+  }
+}
 for (const button of document.querySelectorAll('[data-filter]')) button.onclick = () => {
   filter = button.dataset.filter;
   for (const other of document.querySelectorAll('[data-filter]')) other.setAttribute('aria-pressed', String(other === button));
@@ -550,20 +722,14 @@ $('#library-toggle').onclick = () => {
   $('#library-toggle').setAttribute('aria-expanded', String(!options.hidden));
 };
 $('#clear-filters').onclick = () => {
-  $('#source-filter').value = 'all';
-  $('#media-filter').value = 'all';
-  $('#search').value = '';
-  document.querySelector('[data-filter="all"]').click();
+  resetLibraryFilters();
+  libraryFilterChanged();
   $('#search').focus();
 };
 $('#search').addEventListener('input', libraryFilterChanged);
-$('#source-filter').addEventListener('change', libraryFilterChanged);
-$('#media-filter').addEventListener('change', libraryFilterChanged);
-for (const button of document.querySelectorAll('[data-library-filter]')) button.onclick = async () => {
-  await viewSeries('');
-  if ($('#library-options').hidden) $('#library-toggle').click();
-  document.querySelector(`[data-filter="${button.dataset.libraryFilter}"]`).click();
-};
+for (const field of [$('#source-filter'),$('#media-filter'),$('#unwatched')]) {
+  field.addEventListener('change', libraryFilterChanged);
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 let installPrompt;
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event; $('#install-app').hidden = false; });
@@ -575,5 +741,8 @@ window.addEventListener('appinstalled', () => { $('#install-app').hidden = true;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(() => {});
 restoreView();
 if (location.search) history.replaceState(null, '', location.pathname + location.hash);
-async function poll() { if (!document.hidden) await refresh(); setTimeout(poll, 2500); }
+async function poll() {
+  if (!document.hidden) await refresh();
+  setTimeout(poll, busyQueue ? 2500 : 12000);
+}
 document.addEventListener('DOMContentLoaded', poll, {once:true});

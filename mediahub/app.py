@@ -130,7 +130,7 @@ def create_app(data_dir=None):
                 shared_url = extract_shared_link(shared, media_url)
             except ValueError as exc:
                 shared_error = str(exc)
-        return render_template('index.html', phone=on_phone(), browser_ready=all(browser_tools()), csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
+        return render_template('index.html', library_tools=True, phone=on_phone(), browser_ready=all(browser_tools()), csrf=session['csrf'], shared_url=shared_url, shared_error=shared_error, admin_url=os.environ.get('MEDIAHUB_ADMIN_URL', 'http://127.0.0.1:8079'))
 
     @app.get('/manifest.webmanifest')
     def manifest():
@@ -167,6 +167,7 @@ def create_app(data_dir=None):
                        browser_playback=all(browser_tools()), ffmpeg=bool(shutil.which('ffmpeg')), node=bool(shutil.which('node'))), 200 if healthy else 503
 
     @app.get('/api/jobs')
+    @app.post('/api/jobs/search')
     def jobs():
         try:
             limit = int(request.args.get('limit', '200'))
@@ -174,9 +175,29 @@ def create_app(data_dir=None):
                 raise ValueError()
         except ValueError:
             return jsonify(error='History limit must be between 1 and 5000.'), 400
-        rows = [{**job, 'stage_label': STAGES.get(job['stage'], '')}
-                for job in store.list(limit, singles=request.args.get('singles') == '1')]
-        return jsonify(jobs=rows, series=store.batches(), cast=cast.status(), free_bytes=shutil.disk_usage(root).free, **store.summary())
+        # Keep title and URL searches out of request logs.
+        filters = request.get_json(silent=True) if request.method == 'POST' else {}
+        if (not isinstance(filters, dict) or not isinstance(filters.get('text', ''), str)
+                or len(filters.get('text', '')) > 256
+                or filters.get('media', 'all') not in ('all', 'video', 'audio')
+                or filters.get('status', 'all') not in ('all', 'active', 'complete', 'failed')
+                or filters.get('platform', 'all') not in ('all', 'YouTube', 'X/Twitter', 'Instagram', 'TikTok', 'web')):
+            return jsonify(error='Choose valid Library filters.'), 400
+        rows = store.list(limit + 1, singles=request.args.get('singles') == '1',
+                          text=filters.get('text', '').strip(), media=filters.get('media', 'all'),
+                          status=filters.get('status', 'all'), platform=filters.get('platform', 'all'))
+        more = len(rows) > limit
+        rows = rows[:limit]
+        for job in rows:
+            job['stage_label'] = STAGES.get(job['stage'], '')
+            if request.args.get('sizes') == '1' and job['status'] == 'complete':
+                path = ready_path(store, job)
+                try:
+                    job['file_bytes'] = path.stat().st_size if path else 0
+                except OSError:
+                    job['file_bytes'] = 0
+        return jsonify(jobs=rows, more=more, series=store.batches(), cast=cast.status(),
+                       free_bytes=shutil.disk_usage(root).free, **store.summary())
 
     @app.get('/api/diagnostics')
     @app.get('/api/jobs/<ident>/diagnostics')
