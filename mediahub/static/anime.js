@@ -3,6 +3,7 @@ let animeJob = null, animePoll = 0, animeProviders = [], animeBusy = false, anim
 let animeRenderKey='', selectedSource='', animeInstance='', animeStarting='';
 const animeReconnectDelays = [2000, 4000, 8000];
 const animeChoices=new Map();
+const chosenVersions = new Map();
 function animePreferences() {
   try { localStorage.setItem('mediahub-anime', JSON.stringify({query:$('#anime-query').value,
     source:selectedSource,language:$('#anime-language').value,unknown:$('#anime-unknown').checked,job:animeJob?.id || animeStarting || undefined})); } catch {}
@@ -51,30 +52,58 @@ function renderAnime() {
     const heading=node('div','','anime-card-heading');
     heading.append(coverArt(group.title), node('h3',group.title));
     card.append(heading);
-    for (const version of group.versions) {
-      const row=node('div','','anime-version');
-      const tracks = version.languages.map(lang => (lang==='sub'?'Sub':'Dub') +
-        (version.counts?.[lang] ? ' ' + version.counts[lang] : ''));
-      row.append(node('strong',version.source_name),node('span',tracks.join(' · ') || 'Unlabelled','anime-language'));
-      if (version.shared) row.append(node('span','Shared episode links · Check audio before queuing.','shared-track'));
-      const choice=document.createElement('select');choice.setAttribute('aria-label',`Language for ${group.title} on ${version.source_name}`);
-      const choices=!version.shared && version.languages.length?version.languages:['all'];
-      for (const value of choices) {const option=node('option',value==='all'?'Review language':value==='sub'?'Sub':'Dub');option.value=value;choice.append(option);}
-      const choiceKey=version.source_id+version.url;
-      if(choices.includes(animeChoices.get(choiceKey)))choice.value=animeChoices.get(choiceKey);
-      if(choices.includes(language)){choice.value=language;choice.disabled=true;}
-      choice.onchange=()=>animeChoices.set(choiceKey,choice.value);
-      const actions = node('div', '', 'anime-actions');
-      if(choices.length>1)actions.append(choice);
-      const button=node('button','Find episodes','secondary');button.type='button';button.disabled=animeOpening;
-      button.onclick=async()=>{
-        if(animeOpening)return;animeOpening=true;
-        for(const b of document.querySelectorAll('#anime-results button'))b.disabled=true;
-        try{await animeEpisodes(version.episodes_url || version.url,group.title,choice.value);}finally{animeOpening=false;animeRenderKey='';renderAnime();}
+    const row = node('div','','anime-version');
+    const trackLabel = version => version.languages.map(lang => (lang === 'sub' ? 'Sub' : 'Dub') +
+      (version.counts?.[lang] ? ' ' + version.counts[lang] : '')).join(' · ') || 'Unlabelled';
+    const versions = group.versions;
+    const versionKey = v => JSON.stringify([v.source_id, v.url, v.languages]);
+    const picker = document.createElement('select');
+    if (versions.length > 1) {
+      picker.setAttribute('aria-label','Source and version for ' + group.title);
+      for (const [index, version] of versions.entries()) {
+        picker.add(new Option(version.source_name + ' · ' + trackLabel(version), index));
+        if (chosenVersions.get(group.title) === versionKey(version)) picker.value = String(index);
+      }
+      card.append(picker);
+    }
+    function showVersion() {
+      const version = versions[Number(picker.value)];
+      row.replaceChildren();
+      if (versions.length === 1) row.append(node('strong',version.source_name));
+      const tracks = node('span',trackLabel(version),'anime-language');
+      if (versions.length > 1 && !version.shared) tracks.classList.add('sr-only');
+      row.append(tracks);
+      if (version.shared) row.append(node('span','Shared links. Check the audio before queuing.','shared-track'));
+      const choice = document.createElement('select');
+      choice.setAttribute('aria-label','Language for ' + group.title + ' on ' + version.source_name);
+      const choices = !version.shared && version.languages.length ? version.languages : ['all'];
+      for (const value of choices) choice.add(new Option(value==='all' ? 'Review language' : value==='sub' ? 'Sub' : 'Dub',value));
+      const choiceKey = version.source_id + version.url;
+      if (choices.includes(animeChoices.get(choiceKey))) choice.value = animeChoices.get(choiceKey);
+      if (choices.includes(language)) { choice.value=language; choice.disabled=true; }
+      choice.onchange = () => animeChoices.set(choiceKey,choice.value);
+      const actions = node('div','','anime-actions');
+      if (choices.length > 1) actions.append(choice);
+      const button = node('button','Find episodes','primary');
+      button.type = 'button';
+      button.disabled = animeOpening;
+      button.setAttribute('aria-label','Find episodes of ' + group.title + ' on ' + version.source_name);
+      button.onclick = async () => {
+        if (animeOpening) return;
+        animeOpening = true;
+        for (const b of document.querySelectorAll('#anime-results button')) b.disabled = true;
+        try { await animeEpisodes(version.episodes_url || version.url,group.title,choice.value); }
+        finally { animeOpening = false; animeRenderKey = ''; renderAnime(); }
       };
       actions.append(button,animeLink(version.url,'Open source'));
-      row.append(actions);card.append(row);
+      row.append(actions);
     }
+    picker.onchange = () => {
+      chosenVersions.set(group.title, versionKey(versions[Number(picker.value)]));
+      showVersion();
+    };
+    showVersion();
+    card.append(row);
     $('#anime-results').append(card);
   }
   if (animeJob.done && !visible.length) {
@@ -181,11 +210,12 @@ async function searchAnime(fresh=false,previousRequest=null) {
     payload.search_instance=animeInstance;
   }
   animeStarting=payload.request_id || '';
-  animeJob=null;animeRenderKey='';animeChoices.clear();animeRunning(true);animePreferences();
+  animeJob=null;animeRenderKey='';animeChoices.clear();chosenVersions.clear();animeRunning(true);animePreferences();
   $('#anime-cancel').hidden=!animeStarting;
   $('#anime-results').replaceChildren();
   $('#anime-results').setAttribute('aria-busy','true');
   $('#anime-progress-details').hidden=$('#anime-refresh').hidden=true;
+  $('#anime-progress-details').open=false;
   $('#anime-status').textContent='Starting source searches…';
   try {
     const value=await animeRequest(sequence,'/api/anime/search',payload);
@@ -271,6 +301,7 @@ async function loadAnimeSources() {
         catch(error){check.checked=entry.enabled;$('#anime-provider-message').textContent=error.message;}finally{check.disabled=false;}};
       const edit=node('button','Edit','secondary');edit.type='button';edit.onclick=()=>fillSource(entry);
       const remove=node('button','Remove','secondary');remove.type='button';remove.onclick=async()=>{
+        if (!confirm('Remove this search source? Existing downloads will stay in Library.')) return;
         try{await api(`/api/anime/sources/${entry.id}`,'DELETE');await loadAnimeSources();}catch(error){$('#anime-provider-message').textContent=error.message;}
       };
       row.append(label,edit,remove);$('#anime-providers').append(row);

@@ -3,10 +3,23 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap);
 }
 .section-label { margin-bottom: 16px }
-.step {
-  color: var(--accent); font-size: 11px; font-weight: 650; background: #143237;
-  padding: 6px 8px; border: 1px solid #26504d; border-radius: 8px;
+main { padding-bottom: 32px }
+.editor-intro { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:20px 0 }
+.library-import { border-color:#3c706b }
+.library-import .actions { margin-top:12px }
+#editor-nav {
+  display:flex; position:sticky; z-index:10; top:0; padding:5px 0; background:var(--base);
+  justify-content:space-around; gap:4px; border-bottom:1px solid var(--line)
 }
+#editor-nav a {
+  color:var(--accent); display:grid; place-items:center; min-height:44px; font-size:13px;
+  font-weight:600; flex:1; border-radius:9px;
+}
+#editor-nav a:hover { background:var(--surface) }
+:root { scroll-padding-top: 68px }
+details[open] + .hint { margin-top: 20px }
+#preview-panel details, .sequencer details { margin-top:10px }
+#clip-controls:only-child, .preview-panel[hidden] + #clip-controls, #studio:has(#clip-controls[hidden]) .preview-panel { grid-column:1/-1 }
 .file-button { position: relative; cursor: pointer; overflow: hidden; min-height: var(--field-height) }
 .file-button:not(.secondary) { background: var(--accent); color: #092421 }
 .file-button .icon, #play .icon { width: 17px }
@@ -16,7 +29,7 @@
 #storage, #timecode { margin: 0 0 0 auto }
 #notice:not(:empty) { border-left: 3px solid var(--accent); padding: 14px; background: var(--surface); margin: 0 0 18px }
 #upload-progress { margin-top: 16px }
-.composer details { margin: 14px 0 -10px; border-top: 1px solid var(--line); padding-top: 4px }
+.composer details { margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 4px }
 #asset-count { margin-left: 6px; color: var(--accent) }
 .asset-row { padding: 10px 0; border-top: 1px solid var(--line) }
 .asset-row p { flex: 1 1 160px; margin: 0; font-size: 13px }
@@ -24,7 +37,7 @@
   display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--gap);
 }
 .studio-preview { margin: 20px 0; gap: 20px; align-items: start }
-.preview-panel { position: sticky; top: 20px }
+.preview-panel { position: sticky; top: 68px }
 .preview-panel video {
   display: block; width: 100%; height: 245px; background: #080d0e;
   object-fit: contain; border-radius: 12px; margin-top: 16px;
@@ -59,6 +72,8 @@ input[type=range] { width: 100%; min-width: 0; margin: 0; min-height: 36px; acce
 /* Export preferences, confirmation and saved files. */
 #lossy-consent { align-items: flex-start; margin-top: 14px }
 #allow-lossy { margin-top: 2px }
+#shape-field[hidden] { display:none }
+.export-options:has(#shape-field[hidden]) { grid-template-columns: 1fr }
 .export-bar { justify-content: space-between; margin-top: 16px }
 #duration { color: var(--accent); margin: 0; font-size: 14px }
 #export { min-height: var(--field-height) }
@@ -81,7 +96,7 @@ input[type=range] { width: 100%; min-width: 0; margin: 0; min-height: 36px; acce
 }
 @media (max-width: 520px) {
   .file-button { flex: 1; padding-inline: 8px; gap: 6px }
-  #storage { flex-basis: 100% }
+  #storage { flex: none }
   .asset-row .actions, #export { width: 100% }
   .asset-row button, .inspector-panel .actions > * { flex: 1 1 auto }
   #play, #stop, #clear { padding-inline: 11px; font-size: 12px; gap: 5px }

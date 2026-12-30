@@ -1,88 +1,71 @@
-/* Shared palette, identity and local artwork. */
+/* Shared palette and local artwork. */
 :root {
   --ink: #f1f5ff;
   --base: #0b111d;
   --surface: #141e2e;
-  --field: #0e1726;
-  --raised: #223046;
+  --field: #0d1625;
+  --raised: #243248;
   --accent: #83ebcf;
-  --muted: #a6b5cb;
+  --muted: #a9bad1;
   --line: #2a394f;
-  --field-line: #37485f;
+  --field-line: #40516b;
   color-scheme: dark;
   color: var(--ink);
   background: var(--base);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
-header {
-  min-height: 78px; padding-block: 10px; border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-}
-.brand, .back, .header-actions { display: inline-flex; align-items: center; gap: 10px }
-.brand { min-height: 44px }
-.brand strong { font-size: 19px; font-weight: 750; letter-spacing: -.6px }
-.back {
-  min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 24px;
-  font-size: 12px; font-weight: 550; color: #ccd8eb;
-}
-.back .icon { width: 15px }
+header, .brand, .back, .header-actions { display: flex; align-items: center; gap: 10px }
+header { min-height: 70px; padding-block: 8px; justify-content: space-between; border-bottom: 1px solid var(--line) }
+.brand, .back { min-height: 44px }
+.brand strong { font-size: 20px; font-weight: 730; letter-spacing: -.65px }
+.back { padding: 8px; font-weight: 550; gap: 6px; color: var(--muted); font-size: 13px }
+.back .icon { width: 16px }
+#open-tools { width: 44px; padding: 0; background: transparent; color: var(--muted) }
+#open-tools:hover, .back:hover { color: var(--ink) }
 .icon {
   display: inline-block; flex: none; vertical-align: middle; width: 20px; height: 20px;
   fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
 }
 .summit, .cover-0 { --scene: url("art/summit.svg") }
 .express, .cover-1 { --scene: url("art/express.svg") }
-.beacon, .cover-2 { --scene: url("art/beacon.svg") }
+.cover-2 { --scene: url("art/beacon.svg") }
 .cover-3 { --scene: url("art/summit.svg"); filter: hue-rotate(48deg) }
+h1 {
+  font-size: clamp(25px,4vw,32px); font-weight: 720; line-height: 1.2;
+  letter-spacing: -.045em; margin: 0; overflow-wrap: anywhere;
+}
 .panorama {
-  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px;
-  background: linear-gradient(90deg,#192339 47%,transparent 74%), var(--scene) right center / auto 100% no-repeat, #192339;
-  padding: 24px var(--inset); margin: 0 0 20px; min-height: clamp(160px, 24vw, 204px);
-  border-radius: 20px; box-shadow: inset 0 0 0 1px #ffffff0a;
+  display: flex; align-items: center; position: relative; isolation: isolate;
+  padding: 18px var(--inset); min-height: 92px; overflow: hidden;
+  background: var(--surface); border-radius: 18px 18px 0 0; border: 1px solid var(--line); border-bottom: 0;
 }
-.panorama h1, .vlc-page h1 {
-  font: 750 clamp(30px, 4.6vw, 46px)/1.1 system-ui,sans-serif;
-  letter-spacing: -.045em; margin: 0; color: #fff;
+.panorama::before {
+  position: absolute; inset: 0 0 0 auto; width: min(52%,320px); z-index: -1; content: "";
+  background: linear-gradient(90deg,var(--surface), transparent 60%), var(--scene) 80% 48% / cover no-repeat;
 }
-.panorama .subtitle {
-  color: #d2dded; line-height: 1.5; margin: 7px 0 0; max-width: 34ch; font-size: 15px;
-}
-.panorama.intro { gap: 0 }
-.editor-intro { margin-top: 16px }
-.panorama > button { background: #ffffff12; border: 1px solid #ffffff35 }
+.panorama + .composer { border-top: 0; border-radius: 0 0 18px 18px; padding-top: var(--inset) }
 .cover-art {
-  flex: none; width: 58px; height: 64px; border-radius: 10px;
+  flex: none; width: 48px; height: 48px; border-radius: 10px;
   background: var(--scene) 80% center / cover; box-shadow: inset 0 0 0 1px #ffffff13;
 }
-.anime-card-heading, .series-heading { display: flex; align-items: center; gap: 14px; margin: 0 0 14px }
-.series-heading { margin-top: 14px }
+.anime-card-heading, .series-heading { display: flex; align-items: center; gap: 12px; margin: 0 0 12px }
 .series-heading h3, .anime-card-heading h3 {
-  font: 650 19px/1.3 system-ui,sans-serif; margin: 0; letter-spacing: -.45px;
+  font: 650 18px/1.3 system-ui,sans-serif; margin: 0; letter-spacing: -.45px;
 }
-.inside-collection .series-heading h3 { font-size: clamp(20px, 4vw, 28px) }
+.series-heading h1 { font-size: clamp(19px,4vw,24px); letter-spacing: -.035em }
 @media (max-width: 760px) {
-  header { min-height: 66px }
+  header { min-height: 58px; padding-block: 6px }
   .brand img { width: 32px; height: 32px }
-  .brand strong { font-size: 17px }
-  .back { padding: 8px 12px; gap: 6px }
-  .panorama {
-    padding-block: 18px; min-height: 140px; margin-bottom: 14px; border-radius: 16px;
-    background: linear-gradient(90deg, #182239 0%,#182239ee 30%,#182239b0 44%,transparent 73%),
-                var(--scene) right center / cover, #192339;
-  }
-  .panorama h1, .vlc-page h1 { font-size: clamp(24px, 7.2vw, 34px) }
-  .panorama .subtitle { max-width: 19ch; font-size: 13px; line-height: 1.45 }
-  .panorama.beacon .subtitle { display: none }
-  .panorama > button { font-size: 12px }
-  .anime-card-heading, .series-heading { gap: 10px }
-  .anime-card-heading h3 { font-size: 17px }
+  .brand strong { font-size: 18px }
+  .brand, .header-actions { gap: 7px }
+  .back { padding-inline: 4px; font-size: 12px }
+  .panorama { min-height: 74px }
+  .panorama::before { width: 49% }
+  .series-heading h3, .anime-card-heading h3 { font-size: 17px }
 }
-@media (max-width: 440px) {
-  .brand, .header-actions { gap: 6px }
-  .header-actions:has(#install-app:not([hidden])) .back .icon { display: none }
-  #install-app, .header-actions .back { padding-inline: 9px; font-size: 11px }
-}
-@media (max-width: 349px) {
-  header:has(#install-app:not([hidden])) .header-actions { width: 100% }
-  #install-app, .header-actions:has(#install-app:not([hidden])) .back { flex: 1; justify-content: center }
+@media (max-width: 360px) {
+  .header-actions { gap: 0 }
+  .back .icon { display: none }
+  .panorama::before { width: 45% }
+  .panorama h1 { font-size: 22px }
 }

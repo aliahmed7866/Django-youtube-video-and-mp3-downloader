@@ -3,6 +3,7 @@ import time
 import uuid
 import json
 from contextlib import contextmanager
+from urllib.parse import urlsplit
 from .organize import organize
 from .runtime import on_phone
 from .transfer_policy import DOWNLOAD_DELAYS, MAX_PARALLEL, SPEED_LIFETIME
@@ -13,6 +14,18 @@ from .subtitle_status import job_record
 def parallel_downloads(db):
     row = db.execute("SELECT value FROM settings WHERE key='parallel_downloads'").fetchone()
     return int(row[0]) if row and row[0] in ('1', '2', '3') else (1 if on_phone() else 2)
+
+
+def source_platform(active_url, url):
+    try:
+        host = (urlsplit(active_url or url).hostname or '').rstrip('.')
+    except ValueError:
+        return 'web'
+    for domain, name in (('youtube.com', 'YouTube'), ('youtu.be', 'YouTube'), ('x.com', 'X/Twitter'),
+                         ('twitter.com', 'X/Twitter'), ('instagram.com', 'Instagram'), ('tiktok.com', 'TikTok')):
+        if host == domain or host.endswith('.' + domain):
+            return name
+    return 'web'
 
 
 class Store(SeriesStore):
@@ -58,10 +71,43 @@ class Store(SeriesStore):
         finally:
             db.close()
 
-    def list(self, limit=200, singles=False):
+    def list(self, limit=200, singles=False, *, text='', status='all', media='all', platform='all'):
+        """Filter before limiting history, without loading every job into the phone UI."""
+        where, params = [], []
+        if singles:
+            where.append("j.batch_id=''")
+        if status == 'active':
+            where.append("j.status IN ('queued','downloading','processing','cancelling')")
+        elif status != 'all':
+            where.append('j.status=?')
+            params.append(status)
+        if media != 'all':
+            where.append('j.kind=?')
+            params.append(media)
+        if platform != 'all':
+            where.append('platform(j.active_url, j.url)=?')
+            params.append(platform)
+        if text:
+            where.append('matches(j.title, j.episode_label, j.url, j.active_url, b.name)')
+        clause = ' AND '.join(where) if where else '1'
+        join = 'LEFT JOIN batches b ON b.id=j.batch_id' if text else ''
+        sql = f"""SELECT j.* FROM jobs j {join} WHERE {clause}
+                  ORDER BY j.status IN ('queued','downloading','processing','cancelling') DESC,
+                           j.created DESC, j.id LIMIT ?"""
         with self.connect() as db:
-            where = "WHERE batch_id=''" if singles else ""
-            return [job_record(x) for x in db.execute(f"SELECT * FROM jobs {where} ORDER BY status IN ('queued','downloading','processing','cancelling') DESC, created DESC LIMIT ?", (limit,))]
+            db.create_function('platform', 2, source_platform)
+            if text:
+                query = text.casefold()
+
+                def matches(title, label, url, active, collection):
+                    fields = (title, label, url, active, collection)
+                    if any(query in (field or '').casefold() for field in fields):
+                        return True
+                    site = source_platform(active, url)
+                    return site != 'web' and query in site.casefold()
+
+                db.create_function('matches', 5, matches)
+            return [job_record(row) for row in db.execute(sql, (*params, limit))]
 
     def summary(self):
         with self.connect() as db:

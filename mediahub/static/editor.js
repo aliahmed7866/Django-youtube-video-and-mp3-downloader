@@ -65,6 +65,13 @@ function validAudio(c) {
 }
 function totals() {
   const total = duration();
+  const editing = !!(clips.length || audioClips.length);
+  $('studio').hidden = !editing && !$('preview').getAttribute('src');
+  $('preview-panel').hidden = !clips.length && !$('preview').getAttribute('src');
+  $('clip-controls').hidden = !editing;
+  $('sequencer').hidden = !editing && !undoStack.length && !redoStack.length;
+  $('editor-nav').hidden = $('export-panel').hidden = !clips.length;
+  $('clear').disabled = !editing;
   $('duration').textContent = `${clips.length} video · ${audioClips.length} audio · ${clock(total, true)}`;
   $('export').disabled = !ready || importing || !clips.length || clips.length > 50 || audioClips.length > 20 ||
     !clips.every(valid) || !audioClips.every(validAudio) || total > 7200 ||
@@ -90,7 +97,7 @@ function change(action) {
   if (snapshot() !== before) remember(before);
   save(); renderTimeline();
 }
-function history(from, to) {
+function moveHistory(from, to) {
   if (!from.length) return;
   stopPreview(); to.push(snapshot()); restore(from.pop()); save(); renderTimeline();
 }
@@ -223,7 +230,20 @@ function renderRuler() {
     const tick = el('span', clock(t, interval < 1), 'time-tick'); tick.style.left = `${t * pixels}px`; ticks.append(tick);
   }
 }
-function renderTimeline() { renderInspector(); renderGraph(); totals(); }
+function renderTimeline() {
+  const preview = $('preview');
+  if (!clips.length && preview.getAttribute('src')?.startsWith('/api/editor/assets/')) {
+    preview.onloadedmetadata = null;
+    preview.removeAttribute('src');
+    preview.load();
+  }
+  renderInspector();
+  totals();
+  renderGraph();
+  if (!running && clips.length && !preview.getAttribute('src')?.startsWith('/api/editor/exports/')) {
+    loadPreview(playhead, false);
+  }
+}
 function updatePlayhead() {
   $('timecode').textContent = clock(playhead, true); $('seek').value = String(playhead);
   if ($('playhead')) $('playhead').style.left = `${88 + playhead * pixels}px`;
@@ -319,7 +339,7 @@ scroll.addEventListener('keydown', event => {
   });
   document.querySelector(`.timeline-clip.${kind}:not(.linked)[data-index="${selection.index}"] [data-action="${action}"]`)?.focus({preventScroll: true});
 });
-$('undo').onclick = () => history(undoStack, redoStack); $('redo').onclick = () => history(redoStack, undoStack);
+$('undo').onclick = () => moveHistory(undoStack, redoStack); $('redo').onclick = () => moveHistory(redoStack, undoStack);
 $('zoom').oninput = () => { pixels = 2 * 80 ** (Number($('zoom').value) / 100); renderGraph(); save(); };
 $('fit').onclick = () => {
   pixels = M.clamp((scroll.clientWidth - 108) / extent(), 2, 160);
@@ -335,7 +355,7 @@ $('split').onclick = () => change(() => {
 });
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && !event.target.matches('input,select,textarea')) {
-    event.preventDefault(); if (event.shiftKey) history(redoStack, undoStack); else history(undoStack, redoStack);
+    event.preventDefault(); if (event.shiftKey) moveHistory(redoStack, undoStack); else moveHistory(undoStack, redoStack);
   }
 });
 function stopPreview() {
@@ -427,6 +447,8 @@ $('preview').addEventListener('pause', () => { for (const p of audioPlayers) p?.
 $('preview').addEventListener('error', () => { stopPreview(); $('preview-label').textContent = 'This browser cannot preview the source. You can still export it.'; });
 function renderAssets() {
   $('assets').replaceChildren(); $('asset-count').textContent = assets.length;
+  $('imported').hidden = !assets.length;
+  if ($('library-tip')) $('library-tip').hidden = !!assets.length;
   assets.forEach(asset => {
     const row = el('div', undefined, 'asset-row');
     row.append(el('p', `${asset.name} · ${clock(asset.duration)} · ${(asset.size / 1048576).toFixed(1)} MB`));
@@ -463,10 +485,48 @@ function importFile(file, kind) {
     xhr.send(file);
   });
 }
+function importingMedia(value) {
+  importing = value;
+  $('videos').disabled = $('audio').disabled = value;
+  if ($('import-download')) {
+    $('import-download').disabled = $('dismiss-download').disabled = value;
+  }
+  totals();
+}
+function dismissDownload() {
+  $('library-import').hidden = true;
+  window.history.replaceState(null, '', location.pathname);
+}
+if ($('import-download')) {
+  $('dismiss-download').onclick = dismissDownload;
+  $('import-download').onclick = async event => {
+    const button = event.currentTarget;
+    if (importing) return;
+    importingMedia(true);
+    notice('');
+    button.textContent = 'Copying…';
+    try {
+      const asset = await api('/api/editor/import/' + button.dataset.job, 'POST');
+      assets.push(asset);
+      renderAssets();
+      if (asset.kind === 'audio') addAudio(asset);
+      else addClip(asset);
+      dismissDownload();
+      $('upload-status').textContent = 'Imported from Library.';
+      if (!$('notice').textContent) $('studio').scrollIntoView({block:'start'});
+    } catch (error) {
+      notice(error.message);
+    } finally {
+      button.textContent = 'Add to timeline';
+      importingMedia(false);
+    }
+    await refresh(true).catch(error => notice(error.message));
+  };
+}
 for (const [id, kind] of [['videos', 'video'], ['audio', 'audio']]) {
   $(id).onchange = async () => {
     const files = [...$(id).files]; if (!files.length) return;
-    importing = true; $('videos').disabled = $('audio').disabled = true; $('upload-progress').hidden = false; totals();
+    importingMedia(true); $('upload-progress').hidden = false;
     let count = 0; const failures = [];
     for (const file of files) {
       try {
@@ -475,7 +535,7 @@ for (const [id, kind] of [['videos', 'video'], ['audio', 'audio']]) {
         renderAssets();
       } catch (error) { failures.push(`${file.name}: ${error.message}`); }
     }
-    importing = false; $('videos').disabled = $('audio').disabled = false; $(id).value = '';
+    importingMedia(false); $(id).value = '';
     $('upload-progress').hidden = true; $('upload-status').textContent = `${count} file${count === 1 ? '' : 's'} imported.`;
     if (failures.length) notice(failures.join(' '));
     await refresh(true).catch(error => notice(error.message)); totals();
@@ -489,7 +549,8 @@ $('clear').onclick = () => {
 const losslessHelp = $('quality-help').textContent;
 function qualityOptions() {
   const lossless = $('profile').value === 'lossless';
-  $('shape').disabled = lossless;
+  $('shape').disabled = $('shape-field').hidden = lossless;
+  $('space-note').hidden = !lossless;
   $('lossy-consent').hidden = lossless;
   $('export').textContent = lossless ? 'Export lossless master' : 'Export Instagram MP4';
   $('quality-help').textContent = lossless ? losslessHelp : 'Instagram copy: 1080p canvas, H.264 high quality, 30 fps (60 fps for higher-frame-rate sources) and AAC audio. Clips fit without cropping; resizing and frame-rate conversion may change detail/motion. Smaller sources cannot gain real detail by upscaling. This is lossy, and Instagram may recompress it again. Keep your lossless master separately.';
@@ -505,8 +566,9 @@ $('export').onclick = async () => {
     await api('/api/editor/exports', 'POST', {clips, shape: $('shape').value, profile: $('profile').value,
       allow_lossy: $('allow-lossy').checked,
       audio_clips: audioClips});
-    notice('Export queued. Keep Termux running; the download button appears when it finishes.');
+    notice('Export queued. Keep Termux running until it finishes.');
     await refresh();
+    $('export-list').scrollIntoView({block:'nearest'});
   } catch (error) { notice(error.message); }
   finally { totals(); }
 };
@@ -515,7 +577,8 @@ function renderJobs(jobs) {
   // Preserve focus on action buttons while polling unchanged jobs.
   const signature = JSON.stringify(jobs); if (signature === jobsSignature) return; jobsSignature = signature;
   $('exports').replaceChildren();
-  if (!jobs.length) { $('exports').append(el('p', 'Your finished films will appear here.', 'hint')); return; }
+  $('export-list').hidden = !jobs.length;
+  if (!jobs.length) return;
   jobs.forEach(job => {
     const row = el('article', undefined, 'job'), info = el('div');
     info.append(el('h3', `Film · ${new Date(job.created * 1000).toLocaleString()}`));
@@ -533,7 +596,9 @@ function renderJobs(jobs) {
         const link = el('a', lossless ? 'Download lossless MKV' : 'Download MP4'); link.href = `/api/editor/exports/${job.id}/file`; link.download = ''; actions.append(link);
         if (lossless) info.append(el('p', 'Lossless master · native frames · open in a compatible player'));
         if (!lossless) actions.append(button('Preview film', () => {
-          stopPreview(); previewReversed = false; const video = $('preview'); video.onloadedmetadata = null;
+          stopPreview(); previewReversed = false;
+          $('studio').hidden = $('preview-panel').hidden = false;
+          const video = $('preview'); video.onloadedmetadata = null;
           video.src = `/api/editor/exports/${job.id}/file?play=1`; video.playbackRate = 1; video.volume = 1; video.muted = false;
           video.play().catch(() => {}); $('preview-label').textContent = 'Finished film · exported framing and audio'; video.scrollIntoView({behavior: 'smooth', block: 'center'});
         }));
@@ -548,6 +613,7 @@ function renderJobs(jobs) {
 }
 async function refresh(full = false) {
   const state = await api('/api/editor');
+  if (importing) return;
   ready = state.ready; $('connection').textContent = '';
   $('storage').textContent = `${(state.free_bytes / 1024 ** 3).toFixed(1)} GB free`;
   if (!ready) notice('FFmpeg is missing. In Termux run: pkg install ffmpeg');
@@ -563,9 +629,17 @@ async function refresh(full = false) {
   }
   renderJobs(state.jobs); totals();
 }
+let editorLoaded = false;
 async function poll() {
-  try { await refresh(); }
-  catch (_) { $('connection').textContent = 'Cannot reach Media Hub. Keep Termux running; reconnecting automatically…'; }
+  if (!document.hidden && !importing) {
+    try {
+      await refresh(!editorLoaded);
+      editorLoaded = true;
+      if ($('import-download') && !importing) $('import-download').disabled = false;
+    } catch (_) {
+      $('connection').textContent = 'Cannot reach Media Hub. Keep Termux running. Reconnecting…';
+    }
+  }
   setTimeout(poll, 2500);
 }
-refresh(true).then(poll).catch(error => { notice(error.message); setTimeout(poll, 2500); });
+poll();

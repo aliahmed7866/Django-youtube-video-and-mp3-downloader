@@ -1,8 +1,8 @@
 <section id="anime-search" class="composer anime-search" aria-labelledby="anime-title">
   <form id="anime-form">
-    <label id="anime-title" for="anime-query">Anime title</label>
+    <label id="anime-title" class="sr-only" for="anime-query">Anime title</label>
     <div class="url-row">
-      <input id="anime-query" type="search" required minlength="2" maxlength="120" placeholder="Search for a show…" autocomplete="off">
+      <input id="anime-query" type="search" required minlength="2" maxlength="120" placeholder="Enter a show title" autocomplete="off">
       <button id="anime-submit" class="primary" type="submit" disabled>{{ icon('search') }}Search</button>
       <button id="anime-cancel" class="secondary" type="button" hidden>Cancel</button>
     </div>

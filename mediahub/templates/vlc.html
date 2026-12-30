@@ -9,17 +9,25 @@
 </head><body><div class="shell">
 <header>{{ brand() }}<a class="back" href="/#library{% if collection %}/{{ collection }}{% endif %}">{{ icon('back') }}Library</a></header>
 <main id="vlc-page" class="vlc-page" data-kind="{{ kind }}" data-start="{{ start or '' }}" data-ident="{{ ident }}" data-ready="{{ 'true' if ready else 'false' }}" data-audio="{{ 'true' if audio else 'false' }}">
-  <p class="eyebrow">WATCH IN YOUR PLAYER</p><h1 id="vlc-title">{{ title }}</h1>
+  <p class="eyebrow">VLC PLAYBACK</p><h1 id="vlc-title">{{ title }}</h1>
   {% if ready %}
   {% if kind == 'continuous' %}<p>{% if preparing %}You can play from the beginning while the rest prepares. Playback may pause if it catches up. Reopen this link when ready to seek.{% elif ready > 1 %}{{ ready }} items in one temporary video.{% else %}Temporary video for casting.{% endif %} Open it in VLC, tap Cast and choose your Chromecast once. Keep Media Hub running until the video finishes.</p>
   {% elif start %}<p>{{ ready }} consecutive items ready from here. Playback stops before the first missing or unfinished download.</p>
   {% elif kind == 'series' %}<p>{{ ready }} of {{ total }} items ready, in your queue order. Open this playlist again after more items finish downloading. Missing files and unfinished downloads are left out.</p>{% endif %}
   <div class="vlc-actions"><a id="vlc-launch" class="primary" hidden>Open in VLC</a>{% if save_url %}<a class="secondary" href="{{ save_url }}">{{ 'Save playlist' if kind == 'series' else 'Save file' }}</a>{% endif %}</div>
-  <p>Install VLC on this device, then tap <strong>Open in VLC</strong>. If the browser cannot open it, copy the link below into VLC’s <strong>New stream / Open network stream</strong>.</p>
-  <label for="vlc-url">Local playback link</label><input id="vlc-url" type="url" value="{{ media_url }}" readonly>
-  <button id="vlc-copy" class="secondary" type="button">Copy playback link</button><p id="vlc-status" role="status"></p>
-  {% if kind == 'series' %}<p>In VLC, tap Cast and select your Chromecast. Turn off shuffle and repeat-one. If casting stops between items, open the collection in Media Hub and choose <strong>Continuous video</strong>.</p>{% endif %}
-  {% if kind != 'continuous' %}<p class="hint">Keep Termux and Media Hub running while watching. This link works on this device. For playback after stopping Media Hub, use Save file and open the saved file in VLC. A saved playlist still needs Media Hub running.</p>{% endif %}
+  <div class="vlc-link">
+    <label for="vlc-url">Local playback link</label>
+    <div class="url-row">
+      <input id="vlc-url" type="url" value="{{ media_url }}" readonly>
+      <button id="vlc-copy" type="button">Copy link</button>
+    </div>
+    <p id="vlc-status" role="status"></p>
+    <p class="hint">In VLC on this device, paste the link into <strong>Open network stream</strong>. Keep Termux and Media Hub running.</p>
+  </div>
+  {% if kind == 'series' %}<p>Turn off shuffle and repeat-one. To cast without gaps between files, choose <strong>Continuous video</strong> in the collection.</p>{% endif %}
+  {% if kind != 'continuous' %}<details><summary>Watching offline</summary>
+    <p class="hint">Use Save file for playback after closing Media Hub. A saved playlist still needs Media Hub running.</p>
+  </details>{% endif %}
   {% if not audio %}
   <section id="vlc-subtitles" aria-labelledby="vlc-subtitle-title">
     <h2 id="vlc-subtitle-title">Subtitles</h2>
@@ -34,7 +42,7 @@
       {% elif not cast_tracks %}<p>Subtitle availability was not checked for this saved file. Download it again if you need Media Hub to look for separate subtitle tracks.</p>{% endif %}
       {% if cast_tracks %}
         <h3>Cast with subtitles</h3>
-        <p>VLC can disable subtitle selection while casting. Media Hub can draw one track into a temporary video for your TV. This takes time, battery and extra space. The original stays unchanged.</p>
+        <p>Choose a track to draw on a temporary copy for your TV. This uses extra space and battery. Your original stays unchanged.</p>
         <form id="subtitle-cast" data-token="{{ session['csrf'] }}">
           <label for="cast-track">Subtitle track</label>
           <select id="cast-track">{% for code in cast_tracks %}<option value="{{ loop.index0 }}">{{ loop.index }} · {{ language_names.get(code, code) }}</option>{% endfor %}</select>
@@ -47,8 +55,8 @@
     {% elif drawn %}<p>The selected subtitles are drawn into this copy. They stay visible while casting. Play the original to change languages or switch them off.</p>
     {% elif kind == 'continuous' %}<p>Matching subtitle tracks stay in the MP4. To display them while casting, choose a track when preparing the continuous video.</p>
     {% else %}<p>Each video keeps its own saved subtitle tracks. Check an item’s subtitle status in Library; availability can differ across this playlist.</p>{% endif %}
-    {% if not drawn %}<p>When watching on this device, open VLC’s subtitle menu and choose a saved track. VLC may disable this menu while casting.</p>
-    <p class="hint">Sub/Dub describes the source version. A Sub label does not guarantee a separate subtitle track was saved. Subtitles already drawn into the picture cannot be switched off or changed as a track.</p>
+    {% if not drawn %}<details><summary>Switching tracks in VLC</summary><p>When watching on this device, open VLC’s subtitle menu and choose a saved track. VLC may disable this menu while casting.</p>
+    <p class="hint">Sub/Dub describes the source version. A Sub label does not guarantee a separate subtitle track was saved. Subtitles already drawn into the picture cannot be switched off or changed as a track.</p></details>
     {% endif %}
   </section>
   {% endif %}

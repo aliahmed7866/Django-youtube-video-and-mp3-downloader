@@ -156,7 +156,7 @@ def install_series(app, store, validate):
         try:
             data = body()
             entries = entries_from(data.get('text', data.get('entries')), validate)
-            return jsonify(entries=entries, token=uuid.uuid4().hex, notice='Review episode order, season and sub/dub before queuing. Each backup must be the same episode.')
+            return jsonify(entries=entries, token=uuid.uuid4().hex, notice='Check the order and select the links to queue.')
         except (ValueError, TypeError) as exc:
             return bad(exc)
 
@@ -171,12 +171,16 @@ def install_series(app, store, validate):
             if language not in ('all','sub','dub'):
                 raise ValueError('Choose all languages, sub or dub.')
             result = discover_page(url, store.root, language)
-            return jsonify(entries=entries_from(result['entries'], validate), name=result.get('title',''),
-                           token=uuid.uuid4().hex, notice=(f'Showing explicitly labelled {language} episodes. ' if language != 'all' else '') +
-                           ('These links do not specify Sub or Dub. Check the audio on one episode before queuing a season. '
-                            if result.get('languages', {}).get('unknown') and language == 'all' else '') +
-                           'Review the season and language. Only episodes on this page are included.' +
-                           (' The list was limited to 500 episodes.' if result.get('truncated') else ''))
+            if language != 'all':
+                notice = f'Only labelled {language.title()} episodes on this page. Check the season.'
+            elif result.get('languages', {}).get('unknown'):
+                notice = 'This page includes unlabelled episodes. Check the audio before queuing a season.'
+            else:
+                notice = 'Only episodes on this page are listed. Check the season and language.'
+            if result.get('truncated'):
+                notice += ' Showing the first 500 episodes.'
+            return jsonify(entries=entries_from(result['entries'], validate), name=result.get('title', ''),
+                           token=uuid.uuid4().hex, notice=notice)
         except (ValueError, TypeError, OSError) as exc:
             return bad(exc)
         finally:

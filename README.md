@@ -21,15 +21,17 @@ The installer preserves existing registry entries and backs up the registry befo
 
 ## Everyday use
 
-Media Hub starts on **Download** by default and remembers the section you choose. **Media link** accepts a single page or
-media link. Choose the format and quality, then add it to the queue. **More download options** includes
-browser playback; **Download several links or a series** opens the optional batch review.
-**Library** shows one collection per batch, followed by individual downloads. Search by collection
-name or file, or choose **Filters** to browse by status, format or platform. **Anime** has its own **Anime search** for finding shows and choosing a source and Sub/Dub
-version. Search results stay available when you move between views; selecting a show opens
-episode review, and queuing it takes you to Library. **Editor** opens the local clip editor.
-Ready downloads put **Open in VLC** first. Failed downloads put **Retry** and **Diagnostics**
-first, with file management and other actions under **Details** or **Manage collection**.
+Media Hub opens on **Download** the first time and remembers your last section.
+
+- **Download** accepts a link or shared text. Pick Video or Audio, choose the quality and tap **Add download**. For pages that need their player, open **Download options** and enable browser playback.
+- **Multiple links** can go straight into the same field, one URL per line. Review the list, name the collection and check the number beside **Queue**. Downloads start only after you confirm.
+- **Library** shows collections and individual downloads. Search by title, collection, episode or link. Tap **Ready**, **Queue** or **Failed** to narrow the list. **Filters** includes media type and platform.
+- **Anime** groups versions of a show together. Pick the source and language, then tap **Find episodes**. **Anime results** returns to the same search. Queuing episodes opens their collection in Library.
+- **Editor** accepts local media. For a saved download, open **Library → Details → Open in editor** and choose **Add to timeline**. This creates a local copy and leaves the download in place.
+
+Use the gear beside **Admin hub** for download speed, saved links, browser setup and logs.
+Ready files offer VLC playback. Failed downloads show **Retry** and **Diagnostics**.
+Look under **Details** for file actions and **Manage collection** for batch actions.
 
 ### Automatic collections
 
@@ -150,7 +152,7 @@ UI, playlist ordering and HTTP seeking without browser cookies.
 
 Open **Download** and paste the public page where the video plays, a direct video URL, or a caption with one link. Choose MP4 (360/480/720/1080p) or MP3 (128/192/320 kbps), then tap **Add download**. You can also use **Share → Termux** from a browser. Other websites appear under their hostnames in Library.
 
-**Download speed.** Open **Tools & help → Download speed** to choose how many items to download
+**Download speed.** Open **Tools and help → Download speed** to choose how many items to download
 at once. Termux starts with one download unless you saved another limit. Other systems
 start with two. On Termux, browser-mode downloads queue one at a time and Media Hub
 shares one Chromium slot across searches, discovery, diagnostics and downloads. Direct
@@ -190,7 +192,7 @@ Server discovery also recognises named server containers and links used by embed
 
 Blogger's current `video.g` player starts from an unlabelled clickable poster. Media Hub recognises that specific poster on Blogger, then inspects the video it opens. Auto mode also falls back to the browser when yt-dlp's Blogger extractor cannot parse the newer page layout; an HTTP access rejection does not trigger that retry. HD-server labels used by `animepahe.ch` (`gov-multipart` / `gov-the-embed`) and the same theme's native mirror dropdowns are now recognised. Alternative selection skips the initially selected server and previously attempted choices, while preserving marked sub/dub groups. Diagnostics reports the player kind, control count and each server attempt, and distinguishes a missing control from a control that never loads video. This fixes detection gaps; it cannot make an unavailable upstream video available.
 
-Under **Download → More download options**, select **Use browser playback** before adding a download when normal extraction picks up an advert. The choice is saved with the job and retained on retry. Downloads preserve the player's referrer and browser identity and share only the cookies created in that fresh anonymous session, scoped by their domains. These temporary cookies and the browser profile are removed after the attempt. To enable this once on Termux, run `pkg install x11-repo && pkg install chromium` (the Chromium package includes ChromeDriver). Retry the job after installation. On desktop, use matching Chromium/Chrome and ChromeDriver on PATH. The existing direct downloader works without this optional package.
+Under **Download → Download options**, select **Use browser playback** before adding a download when normal extraction picks up an advert. The choice is saved with the job and retained on retry. Downloads preserve the player's referrer and browser identity and share only the cookies created in that fresh anonymous session, scoped by their domains. These temporary cookies and the browser profile are removed after the attempt. To enable this once on Termux, run `pkg install x11-repo && pkg install chromium` (the Chromium package includes ChromeDriver). Retry the job after installation. On desktop, use matching Chromium/Chrome and ChromeDriver on PATH. The existing direct downloader works without this optional package.
 
 Browser playback looks for complete video files and HLS/DASH manifests loaded by a player, including in visible iframes. It can also save a complete, clear browser Blob or inline media file up to 32 MB. When only the playing video element is available, Media Hub can record a complete, seekable clip in real time (up to five minutes and 32 MB). It records just the player through its normal browser permissions, including audio when available. Recording is re-encoded and can reduce quality. Discovery allows up to 35 seconds for player loading and retries, a 64 MB network budget and public network addresses. Downloads use anonymous access. A public video that only plays on your phone can be recorded with Android’s Quick Settings screen recorder and imported through **Video editor → Add videos**, where supported.
 
@@ -198,7 +200,7 @@ For these public pages, Media Hub prefers an available rendition within the qual
 
 If a download fails or appears stuck, tap **Diagnostics** on its card. **Save log** downloads a text report to your phone; **Copy log** lets you paste it into a message. The report includes the last stage, timestamped events, tool versions, browser startup errors, player/frame counts, blocked popup/redirect counts, network failures, exit codes and timeouts. Reports are also available for older jobs and active downloads. Refresh the report to see new output. Link paths, queries, media titles and credential headers are removed from exported logs; review the report before sharing and send the failing page link separately.
 
-Use **Check browser setup** in that dialog, or under **Something not working? Get a diagnostic log**, to test Chromium startup and page scripting without visiting a website. The check has a 50-second limit and retains its result. Finding an executable on PATH alone does not establish that the browser can start. The test does not establish compatibility with a particular video site.
+Use **Check browser setup** in that dialog, or under **Tools and help → Diagnostics and browser setup**, to test Chromium startup and page scripting without visiting a website. The check has a 50-second limit and retains its result. Finding an executable on PATH alone does not establish that the browser can start. The test does not establish compatibility with a particular video site.
 
 Downloads that produce no output for three minutes are stopped with a message naming the stage. Transfers and browser recordings emit activity updates; conversion allows up to 30 minutes without output. The existing two-hour total limit still applies. Logs are kept with the job and removed when you remove it. Shared download reports show the latest attempt rather than repeating every retry, using up to 96 KB of retained log text. The report states when older content was omitted; the full local job log is unchanged. If the web interface is unavailable, export the latest failed job from Termux:
 
@@ -211,11 +213,15 @@ The CLI uses `MEDIAHUB_DATA_DIR` when set, otherwise the default data folder. Ad
 
 Progress covers individual media streams and can restart when audio begins. “Finishing your file” means FFmpeg is merging or converting. Save completed files through your browser into Android's Downloads. Retry failed/cancelled jobs, filter/search recent history, or remove files you no longer need. Each job saves at most one video.
 
-Library lists all collections and up to 200 individual downloads, with active jobs first.
-Search and filters include grouped files from the loaded history. **Show more history**
-expands the limit to 5,000. Opening a collection includes every item in it. The queue starts the oldest eligible items first. Collections retain their original order. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
+Library lists all collections and initially shows up to 60 individual downloads, with active jobs first.
+Search and filters cover the full history, including grouped files. **Show more history** reveals
+another 60 matches at a time, up to 5,000. Inside a collection, **Show more items** displays the next
+rows in order. **Filters → Hide watched** skips finished episodes. **Up next** jumps to the first
+unwatched item that is ready to play.
 
-Pause queue stops upcoming downloads while allowing active downloads to finish. The pause setting persists across service restarts. Resume queue restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
+The queue starts the oldest eligible items first. Collections retain their original order. At most 1,000 active/queued jobs are accepted, with up to 500 items per group import. Each source stream is limited to 2 GB, and an item times out after two hours across its source attempts; the combined output may be larger. Downloads are refused if free space is below 256 MB. These are guardrails, not a storage quota. Failed single-source partial files remain until their job is removed; failed backup-source attempt folders are removed before trying another source.
+
+**Pause all** stops upcoming downloads while allowing active downloads to finish. The pause setting persists across service restarts. **Resume all** restarts processing. Adding the same video, format and quality twice while it is active is rejected; a different quality is allowed. The browser remembers your last successfully selected format and quality when local storage is available. Titles appear as soon as the downloader retrieves them, and common failures include recovery advice instead of raw extractor output.
 
 ## Anime search
 
@@ -233,10 +239,10 @@ Search a show by its title. Exact matches appear first. For example, try `Bleach
 The result shows the site's Sub and Dub counts. **Find episodes** opens a shared episode list
 when both languages use the same page. Check the audio on one episode before queuing a season.
 
-Choose **Find episodes** on a result to open episode review in Download. On sites with separate links a known language
-choice filters the episode links to that language; unknown links are excluded from strict Sub/Dub
-selections. Review the list, choose individual episodes or a range, then choose **Queue selected items**. This handoff
-selects MP4 and browser playback, retaining your saved video-quality preference. **Open source**
+Choose a version on a result and tap **Find episodes**. For separate episode links, a strict Sub or Dub
+selection includes only episodes explicitly labelled with that version. Choose individual rows or use
+**Range**, check the selected count, then tap **Queue**. Anime selects MP4 and browser playback and keeps
+your saved video quality. **Open source**
 and **Open search** are available if a site needs manual inspection.
 
 **Search sources** starts with editable AnimePahe.ch, AllManga and Miruro entries. Enable, disable,
@@ -269,17 +275,17 @@ Update the existing Termux installation:
 cd ~/Django-youtube-video-and-mp3-downloader && bash termux/update.sh
 ```
 
-Refresh Media Hub, open **Download**, then expand **Download several links or a series**.
+For a simple list, paste one URL per line into **Media link**. For more options, open **Download → Multiple links or a series**.
 
-1. Paste one public video page per line and choose **Review links**, or paste a public series/episode-list page and choose **Find episodes**. Discovery reads links on the current page in a fresh Chromium session; it does not start downloads.
-2. Name the collection, and for a series, include season and language. Review the items and select all, individual entries, or a range of row numbers. Discovered numbered links are sorted numerically; pasted links keep your order.
-3. Add up to two backup pages per item if desired. Each must be the same video, including the same episode, season and language for a series. You can also paste lines as `Episode 1 | primary URL | backup URL | second backup URL`.
-4. Choose MP4/MP3 and quality beside the review. General link groups start in Auto mode; enable browser playback when the page needs its player. Selecting a show in Anime enables browser playback for its episodes. Choose **Queue selected items**.
-5. In **Library**, choose **Open collection** to see the items in order, or **Play ready in VLC** to open completed items. **Manage collection** contains pause/resume, retry failed/cancelled items, cancel remaining work and save completed items together as a ZIP. ZIP names begin with an order number and item label; the archive streams without creating a second copy on the server.
+1. Paste one public page per line and choose **Review links**, or enter a series page and choose **Find episodes**. Discovery reads the current page in a fresh Chromium session. You control when to queue downloads.
+2. Name the collection. For a series, include the season and language. Select individual entries or tap **Range** to choose rows by number. Numbered episodes appear in numerical order. Pasted links keep their original order.
+3. Expand any row to check its source and add up to two backup pages for the same item and language. You can also paste lines as `Episode 1 | primary URL | backup URL | second backup URL`.
+4. Tap the format summary to change MP4 or MP3, quality or browser playback. Check how many items are selected, then tap **Queue**.
+5. In **Library**, choose **Open collection** to see the items in order, or **Play ready in VLC** to open completed items. **Manage collection** contains pause, resume, retry, cancel and ZIP download controls. Each ZIP filename starts with the order number and item label. The archive streams without creating a second copy on the server.
 
-A failed item does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Change source** on a waiting, failed or cancelled item replaces its page and requeues it in the same group position. Pause holds upcoming items and scheduled retries. Active downloads finish. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same video.
+A failed item does not stop later ones. The worker tries explicitly supplied backup links in order, with separate temporary files and a shared two-hour limit. Diagnostics records each source attempt and the active hostname. **Details → Change source** on a waiting, failed or cancelled item replaces its page and requeues it in the same group position. Pause holds upcoming items and scheduled retries. Active downloads finish. Restart preserves queued entries and paused groups; interrupted downloads need Retry. Duplicate batch submissions are idempotent, and already queued/saved primary URLs at the same format, quality and mode are skipped. Different mirror URLs are not assumed to be the same video.
 
-Use **Tools & help → Saved source links** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. These bookmarks are separate from the searchable providers in **Search sources**. Search groups matching written titles, but it does not assume episodes on different sites are equivalent or automatically assign them as backups.
+Use **Tools and help → Saved source links** to keep up to 30 editable site or series bookmarks with preferred browser mode. **Use preferences** fills the series-page field and applies that mode; paste the matching episode URL to change an episode source. These bookmarks are separate from the searchable providers in **Search sources**. Search groups matching written titles, but it does not assume episodes on different sites are equivalent or automatically assign them as backups.
 
 **Find episodes** is limited to links on the loaded page with episode labels or recognizable episode-list markup, including open shadow roots. It does not guess hidden API URLs, follow pagination, choose a season, or import buttons without links. Import further pages separately or paste their links. The search has a 75-second outer limit, and its log is included in **Check setup / get log**. This release queues existing episodes; it does not schedule checks for future releases.
 
@@ -386,7 +392,7 @@ Paste public Instagram Reel/video-post links (`instagram.com/reel/…`, `/reels/
 
 Instagram carousels save the first video entry only. Photo-only posts cannot produce a video. Profiles, Stories, live streams and Instagram `/share/…` short links are not supported in this release; use the original Reel/post URL. Instagram may require login, restrict anonymous access or rate-limit requests. No credentials or cookie import is included. MP4 and MP3 use the same queue and retries; quality for TikTok and Instagram is limited by the shorter edge for portrait clips.
 
-Completed downloads now have **Play/Listen**, **Save file** and **Original** actions. Playback supports byte-range requests and runs in a dialog independently of queue polling. Source badges and a platform filter help browse the loaded history. Audio and video quality preferences are remembered separately.
+Open a saved file in VLC or use **Play** or **Listen** for an in-browser preview. **Details** includes **Save file** and **Original page**. Playback supports byte-range requests and continues while the queue refreshes. Audio and video quality preferences are remembered separately.
 
 ### Share from Android through Termux
 
@@ -423,11 +429,15 @@ MP4 and MP3 use the existing queue, playback, retries and phone sharing. X/Twitt
 
 ## Local video editor
 
-Open **Media Hub → Video editor** or `http://127.0.0.1:8083/editor` (use your
-configured port). Local videos and music stay on the device running Termux. No
-account, external API or paid service is used. Imported copies leave your originals
-untouched. Reorder or reuse clips, trim start/end, set 0.25×–4× speed, adjust volume
-or mute, layer music/voiceovers, preview the timeline, then export/download.
+Open **Editor** or `http://127.0.0.1:8083/editor` on your configured port. Choose **Add videos**
+or **Add audio** for files on your device. For completed downloads, choose **Details → Open in editor**
+in Library, then confirm **Add to timeline**. Each import creates a separate copy of up to 2 GB on
+the device running Termux. The timeline is saved in this browser. Deleting an editor copy leaves
+the original file untouched.
+
+After adding video, use **Preview**, **Timeline**, **Clip** and **Export** to move between sections.
+Select a clip to trim, change speed or adjust volume. You can reuse clips, add voiceovers,
+preview the timeline and save the finished export.
 
 ### Layered timeline
 
